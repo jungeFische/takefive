@@ -12,7 +12,7 @@ S1.3, in der Test-VM ([vm.md](vm.md)) am 3.12.2026, mit Soloist 2.0.0.1
 | Was bewirkt die App-Lautstärke? | Software-Lautstärke am PipeWire-Stream, kubisch: 50 % in der App = 0,125 am Stream. Dazu ein `volume_changed`-Ereignis |
 | Lässt sich das sperren? | **Ja:** `channelmix.lock-volumes = true` per Client-Regel. Bei 50 % in der App bleibt der Stream auf 1,0 |
 | `pause` oder `deactivate` zum Abgeben? | **`pause`.** Bei `deactivate` springt die App aufs Handy und zeigt einen hängenden Titel ohne Fortschritt. Bei `pause` bleibt das Gerät gewählt |
-| Bit-genau? | **Nein:** Soloist normalisiert die Lautheit immer auf −14 LUFS, auch wenn „Lautstärke normalisieren“ in der App aus ist. Sonst unverändert |
+| Bit-genau? | **Nein:** Soloist normalisiert die Lautheit immer auf −14 LUFS, auch wenn „Lautstärke normalisieren“ in der App aus ist. Sonst unverändert. Wird als Eigenschaft der Quelle hingenommen (Entscheidung 3.12.2026) |
 
 ## Sperre der Lautstärke
 
