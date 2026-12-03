@@ -8,10 +8,14 @@ side of the ALSA loopback and compares. Run as the user that owns PipeWire.
     bitcheck.py --rate 96000 --bits 24 [--seconds 3] [--force-rate]
 
 --force-rate sets clock.force-rate like pibuz does instead of relying on
-default.clock.allowed-rates. Exit status 0 means bit-exact.
+default.clock.allowed-rates. --move-to SINK moves the stream there through the
+default metadata (target.object), the way the takefive core routes the active
+source when new streams start in a silent park sink. Exit status 0 means
+bit-exact.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -52,12 +56,35 @@ def playback_params(rate, timeout=2.5):
     return hw, None
 
 
+def stream_node(pid, timeout=3.0):
+    """Id of the PipeWire output stream of the process pid, once it exists."""
+    end = time.time() + timeout
+    while time.time() < end:
+        dump = json.loads(
+            subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5).stdout
+        )
+        # The process id is a property of the client; the node points to it.
+        clients = {
+            obj["id"] for obj in dump
+            if obj.get("type") == "PipeWire:Interface:Client"
+            and str(obj.get("info", {}).get("props", {}).get("application.process.id")) == str(pid)
+        }
+        for obj in dump:
+            props = obj.get("info", {}).get("props", {})
+            if (props.get("media.class") == "Stream/Output/Audio"
+                    and props.get("client.id") in clients):
+                return obj["id"]
+        time.sleep(0.05)
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rate", type=int, required=True)
     ap.add_argument("--bits", type=int, choices=(16, 24), required=True)
     ap.add_argument("--seconds", type=float, default=3.0)
     ap.add_argument("--force-rate", action="store_true")
+    ap.add_argument("--move-to", metavar="SINK")
     args = ap.parse_args()
 
     scale = 2 ** (args.bits - 1)
@@ -79,6 +106,15 @@ def main():
          "-r", str(args.rate), "-c", "2", src]
     )
     try:
+        if args.move_to:
+            node = stream_node(play.pid)
+            if node is None:
+                print("FAIL: stream node not found")
+                return 2
+            subprocess.run(
+                ["pw-metadata", str(node), "target.object", args.move_to],
+                check=True, stdout=subprocess.DEVNULL, timeout=5,
+            )
         hw, switch = playback_params(args.rate)
         if hw is None:
             print("FAIL: loopback playback side never opened")

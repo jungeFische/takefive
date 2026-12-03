@@ -20,7 +20,7 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
 
 # Configuration and test tools travel as one tar stream into /tmp/takefive.
-COPYFILE_DISABLE=1 tar --no-mac-metadata -C "$ROOT" -cf - setup/etc tools/bitcheck \
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup/etc tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
 
 "${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
@@ -35,6 +35,7 @@ apt-get install -y -qq --no-install-recommends \
 cp -r /tmp/takefive/setup/etc/. /etc/
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
+install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
 
 # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
 # recorded from hw:Loopback,1 bit for bit. One substream keeps it simple.
@@ -67,8 +68,9 @@ EOF
 for name in nqptp shairport-sync pibuz; do
   bin="$ROOT/build/out/$name/bin/$name"
   [ -f "$bin" ] || continue
-  scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/$name"
-  "${SSH[@]}" "sudo install -m755 /tmp/$name /usr/local/bin/$name && rm /tmp/$name"
+  # Not /tmp/$name: shairport-sync keeps a directory of that name for covers.
+  scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/takefive-bin-$name"
+  "${SSH[@]}" "sudo install -m755 /tmp/takefive-bin-$name /usr/local/bin/$name && rm /tmp/takefive-bin-$name"
 done
 
 # nqptp needs ports 319 and 320 and runs as a system service.
@@ -80,21 +82,17 @@ T() { sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=u
 for i in $(seq 1 20); do T systemctl --user is-active -q pipewire wireplumber && break; sleep 1; done
 
 # pibuz: control API on loopback only, PipeWire output, volume left to the
-# amplifier, and the forced rate reset even after a crash.
+# amplifier. The core owns clock.force-rate, so pibuz must not set or reset
+# it (audio.skip_sink_switch; it also leaves the default sink alone).
 home=/home/takefive
 T mkdir -p "$home/.config/pibuz" "$home/.config/systemd/user/pibuz.service.d"
 printf '[server]\nbind = "127.0.0.1"\n' | T tee "$home/.config/pibuz/pibuz.toml" >/dev/null
 T sh -c "pibuz service systemd > $home/.config/systemd/user/pibuz.service"
-T tee "$home/.config/systemd/user/pibuz.service.d/takefive.conf" >/dev/null <<'UNIT'
-[Unit]
-After=pipewire.service wireplumber.service pipewire-pulse.service
-
-[Service]
-# pibuz forces the graph rate; after a crash or SIGKILL nobody would reset it.
-ExecStopPost=/usr/bin/pw-metadata -n settings 0 clock.force-rate 0
-UNIT
+printf '[Unit]\nAfter=pipewire.service wireplumber.service pipewire-pulse.service\n' \
+  | T tee "$home/.config/systemd/user/pibuz.service.d/takefive.conf" >/dev/null
 T pibuz settings set audio.backend pipewire >/dev/null
 T pibuz settings set qconnect.volume_mode external >/dev/null
+T pibuz settings set audio.skip_sink_switch true >/dev/null
 T pibuz settings set qconnect.device_name "$(hostname)" >/dev/null
 # Soloist: Spotify's binary build, the API key stored by Soloist itself (not
 # on the command line), full volume at start, WebSocket on loopback.

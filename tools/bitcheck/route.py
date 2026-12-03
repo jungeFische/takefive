@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Play the core's routing role by hand (risk test R5).
+
+Every stream starts in the silent sink "takefive-park". This moves the stream
+of one program to the DAC, parks all others, and sets clock.force-rate to the
+rate of the routed stream, the way the takefive core will.
+
+    route.py pibuz|soloist|shairport-sync|<binary>   route that program
+    route.py --none                                  park everything
+    route.py --show                                  list streams
+
+Run as the user that owns PipeWire.
+"""
+
+import json
+import subprocess
+import sys
+
+PARK = "takefive-park"
+
+
+def dump():
+    out = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=10).stdout
+    return json.loads(out)
+
+
+def streams(objs):
+    """(node id, program, rate, target) for every output stream."""
+    binary = {
+        o["id"]: o["info"]["props"].get("application.process.binary")
+        for o in objs if o.get("type") == "PipeWire:Interface:Client"
+    }
+    for o in objs:
+        props = o.get("info", {}).get("props", {})
+        if props.get("media.class") != "Stream/Output/Audio":
+            continue
+        fmt = (o["info"].get("params", {}).get("Format") or [{}])[0]
+        yield o["id"], binary.get(props.get("client.id")), fmt.get("rate"), props.get("node.name")
+
+
+def dac_sink(objs):
+    for o in objs:
+        props = o.get("info", {}).get("props", {})
+        if props.get("media.class") == "Audio/Sink" and props.get("node.name", "").startswith("alsa_output."):
+            return props["node.name"]
+    return None
+
+
+def meta(*args):
+    subprocess.run(["pw-metadata", *args], check=True, stdout=subprocess.DEVNULL, timeout=5)
+
+
+def main():
+    if len(sys.argv) != 2:
+        print(__doc__)
+        return 2
+    objs = dump()
+    found = list(streams(objs))
+    if sys.argv[1] == "--show":
+        for node, prog, rate, name in found:
+            print(f"{node:>4} {prog} {rate} {name}")
+        return 0
+    dac = dac_sink(objs)
+    want = None if sys.argv[1] == "--none" else sys.argv[1]
+    routed = None
+    # Park the others first, so the DAC never carries two streams.
+    for node, prog, rate, _ in found:
+        if prog == want and routed is None:
+            routed = (node, rate)
+        else:
+            meta(str(node), "target.object", PARK)
+    if want and routed is None:
+        print(f"no stream of {want}")
+        return 1
+    if routed:
+        node, rate = routed
+        if rate:
+            meta("-n", "settings", "0", "clock.force-rate", str(rate))
+        meta(str(node), "target.object", dac)
+        print(f"{want}: node {node} -> {dac} at {rate} Hz")
+    else:
+        meta("-n", "settings", "0", "clock.force-rate", "0")
+        print("all streams parked")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
