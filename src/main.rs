@@ -1,14 +1,10 @@
-//! takefive: the core of a lean network player.
-//!
-//! It keeps the sources (pibuz, Soloist, shairport-sync) together: exactly one
-//! of them reaches the DAC at a time, at its own rate. See README.md.
-
-mod config;
+//! The takefive core as a program: arguments, logging, the main loop.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use log::{error, info};
+use takefive::config;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
