@@ -10,7 +10,6 @@ dessen PipeWire-Umgebung aus (siehe [vm.md](vm.md)).
 ## Vorher (ohne Pi)
 
 1. **Material:** eine zweite microSD-Karte (ab 16 GB), ein Kartenleser am Mac.
-   Für das Abbild der Volumio-Karte etwa 35 GB frei auf dem Mac.
 2. **Test-Karte schreiben** mit dem Raspberry Pi Imager (macht der Nutzer, weil
    das WLAN-Passwort hineingehört):
    - In den Einstellungen des Imagers die Telemetrie ausschalten.
@@ -31,10 +30,8 @@ Geschätzt 3 bis 4 Stunden, dazu R7 über mehrere Stunden.
 
 - [ ] Volumio sauber herunterfahren (`ssh volumio@t1000… sudo poweroff`), Strom
   ab.
-- [ ] Volumio-Karte entnehmen und am Mac als Abbild sichern (Rückweg):
-  `diskutil list`, die Karte eindeutig bestimmen, dann
-  `sudo dd if=/dev/rdiskN bs=4m | gzip > ~/VMs/volumio-t1000-<Datum>.img.gz`.
-  Die Karte danach unverändert aufbewahren.
+- [ ] Volumio-Karte entnehmen und unverändert beiseitelegen. Sie ist der
+  Rückweg, ein Abbild wird nicht gezogen (Entscheidung des Nutzers, 4.12.2026).
 - [ ] Test-Karte einsetzen, Strom an. DAC und Verstärker sind an.
 - [ ] Warten, bis `ssh admin@takefive-test.local` geht.
 
