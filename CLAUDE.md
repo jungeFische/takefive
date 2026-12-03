@@ -18,6 +18,20 @@ Bei jeder Entscheidung gilt diese Reihenfolge (Details in der README unter
 Schlägst du etwas vor, das eines der beiden Ziele schwächt, sag das
 ausdrücklich.
 
+## Umsetzung
+
+Die Entwicklung folgt `docs/implement/plan.md` (Schritte mit Ziel, Ergebnis,
+Abhängigkeiten, Abnahme und Aufwand) und `docs/implement/task.md` (einzelne
+Tasks je Schritt). Beide werden aktuell gehalten, im selben Commit wie die
+Arbeit selbst:
+
+- Ist eine Task erledigt, wird sie in `task.md` abgehakt. Ist ein Schritt
+  erledigt, wird sein Stand in der Übersicht von `plan.md` angepasst.
+- Ändert sich eine Entscheidung, ein Ablauf oder ein Aufwand, werden Plan und
+  Tasks nachgezogen. Neue Erkenntnisse werden zu neuen Tasks.
+- Testergebnisse kommen nach `docs/tests/`, die Folgen für Aufbau und
+  Entscheidungen in die `README.md`.
+
 ## Sprache
 
 Mit dem Nutzer auf Deutsch sprechen. Die Doku (`README.md` und weitere
@@ -35,6 +49,10 @@ Englisch.
   anschließen oder umstecken lassen.
 - Die x86-VM „volumio-dev“ eignet sich nicht für Audio-Tests mit Soloist (die
   Emulation bricht das Dekodieren) und hat kein SPI und kein GPIO.
+- Einen zweiten Pi 4 gibt es im Moment nicht. Entwickelt und vorgetestet wird
+  in einer arm64-VM mit Debian Trixie in UTM auf dem Mac (M1, ohne Emulation),
+  mit `snd-aloop` als DAC-Ersatz. Tests auf dem Pi laufen mit einer
+  Test-SD-Karte in t1000, gebündelt und nur nach Absprache.
 
 ## Bezug zum Volumio-Arbeitsbereich
 
