@@ -5,6 +5,19 @@ PipeWire und ein eigener Dienst in Rust. Er soll Volumio auf „t1000“ ersetze
 **Zuerst `README.md` lesen.** Dort stehen Ziel, Aufbau, Entscheidungen,
 Risiken und die Reihenfolge der Schritte.
 
+## Ziele
+
+Bei jeder Entscheidung gilt diese Reihenfolge (Details in der README unter
+„Ziele“):
+
+1. **Maximale Audioqualität:** bit-genau bis zum DAC, Lautstärke nur am
+   Hardware-Regler.
+2. **Einfache Software-Architektur geht vor Features.** Im Zweifel eine
+   Funktion weglassen, statt die Architektur zu verkomplizieren.
+
+Schlägst du etwas vor, das eines der beiden Ziele schwächt, sag das
+ausdrücklich.
+
 ## Sprache
 
 Mit dem Nutzer auf Deutsch sprechen. Die Doku (`README.md` und weitere
