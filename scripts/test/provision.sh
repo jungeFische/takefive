@@ -1,19 +1,22 @@
 #!/bin/bash
-# Set up the audio test stack in the test VM, idempotent:
+# Set up the audio test stack on the test VM or the Pi test card, idempotent:
 # - PipeWire as user services of "takefive" (lingering, no login session)
 #   with the takefive configuration from setup/etc
-# - snd-aloop as stand-in DAC
-# - the programs from build/out in /usr/local/bin, pibuz as user service
-# - the test tools from tools/bitcheck (bitcheck, probe)
+# - VM: snd-aloop as stand-in DAC. Pi: onboard and HDMI audio off, so the USB
+#   DAC is the only output; Wi-Fi power saving off
+# - persistent journal, so logs of earlier boots survive (cold start tests)
+# - the programs from build/out in /usr/local/bin, pibuz, Soloist and
+#   shairport-sync as user services, nqptp as system service
+# - the test tools from tools/bitcheck (bitcheck, probe, tf-route)
 # This is a precursor of the real setup script (S3.1), kept to the minimum
 # the risk tests need.
 #
-#   scripts/vm/provision.sh [user@host]   (default: $USER@takefive-dev.local)
+#   scripts/test/provision.sh [user@host]   (default: $USER@takefive-dev.local)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HOST="${1:-$USER@takefive-dev.local}"
-KEY="${VM_KEY:-$HOME/.ssh/id_ed25519}"
+KEY="${TEST_KEY:-$HOME/.ssh/id_ed25519}"
 SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 
 # Runtime packages of the programs built by scripts/build.sh.
@@ -25,10 +28,11 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup/etc 
 
 "${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
 export DEBIAN_FRONTEND=noninteractive
+if grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then PI=1; else PI=0; fi
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber \
-  pulseaudio-utils rtkit dbus-user-session alsa-utils sox curl \
+  pulseaudio-utils rtkit dbus-user-session alsa-utils avahi-daemon sox curl \
   python3-numpy $RUNTIME >/dev/null
 
 # takefive's configuration: PipeWire, WirePlumber, shairport-sync, units.
@@ -37,21 +41,28 @@ install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
 
-# Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
-# recorded from hw:Loopback,1 bit for bit. One substream keeps it simple.
-echo snd-aloop >/etc/modules-load.d/snd-aloop.conf
-echo "options snd-aloop index=0 id=Loopback pcm_substreams=1" >/etc/modprobe.d/snd-aloop.conf
-lsmod | grep -q '^snd_aloop' || modprobe snd-aloop
+# Keep the journal across boots.
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=persistent\n' >/etc/systemd/journald.conf.d/takefive-test.conf
+mkdir -p /var/log/journal
+systemctl restart systemd-journald
 
 # Service user for everything audio, running without a login session.
 id takefive >/dev/null 2>&1 || useradd -m -s /bin/bash -G audio takefive
 loginctl enable-linger takefive
 
-# The capture side of the loopback is read directly with arecord, so
-# PipeWire must not open it.
-conf=/home/takefive/.config/wireplumber/wireplumber.conf.d
-install -d -o takefive -g takefive "\$conf"
-cat >"\$conf/50-loopback.conf" <<'CONF'
+if [ "\$PI" = 0 ]; then
+  # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
+  # recorded from hw:Loopback,1 bit for bit. One substream keeps it simple.
+  echo snd-aloop >/etc/modules-load.d/snd-aloop.conf
+  echo "options snd-aloop index=0 id=Loopback pcm_substreams=1" >/etc/modprobe.d/snd-aloop.conf
+  lsmod | grep -q '^snd_aloop' || modprobe snd-aloop
+
+  # The capture side of the loopback is read directly with arecord, so
+  # PipeWire must not open it.
+  conf=/home/takefive/.config/wireplumber/wireplumber.conf.d
+  install -d -o takefive -g takefive "\$conf"
+  cat >"\$conf/50-loopback.conf" <<'CONF'
 # Test VM: the ALSA loopback stands in for the DAC. Its capture side is read
 # directly with arecord, so PipeWire must not open it.
 monitor.alsa.rules = [
@@ -61,7 +72,19 @@ monitor.alsa.rules = [
   }
 ]
 CONF
-chown takefive:takefive "\$conf/50-loopback.conf"
+  chown takefive:takefive "\$conf/50-loopback.conf"
+else
+  # The USB DAC is the only output: onboard audio and HDMI audio off. Takes
+  # effect after the next reboot.
+  cfg=/boot/firmware/config.txt
+  sed -i 's/^dtparam=audio=on/dtparam=audio=off/' "\$cfg"
+  grep -q '^dtparam=audio=off' "\$cfg" || echo 'dtparam=audio=off' >>"\$cfg"
+  sed -i 's/^dtoverlay=vc4-kms-v3d\$/dtoverlay=vc4-kms-v3d,noaudio/' "\$cfg"
+  # Wi-Fi power saving off: it delays mDNS answers and AirPlay traffic.
+  for con in \$(nmcli -t -f NAME,TYPE connection show | awk -F: '\$2 == "802-11-wireless" {print \$1}'); do
+    nmcli connection modify "\$con" 802-11-wireless.powersave 2
+  done
+fi
 EOF
 
 # Programs from build/out.
@@ -132,12 +155,16 @@ for b in nqptp shairport-sync pibuz; do
 done
 EOF
 
-# Soloist's API key, if there is one on the Mac and none in the VM yet. It is
-# piped to "soloist setup-api-key" and never shown.
+# Soloist's API key, if there is one on the Mac and none on the target yet.
+# It is piped to "soloist setup-api-key" and never shown.
 KEYFILE="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
 if [ -f "$KEYFILE" ] && "${SSH[@]}" 'sudo test ! -f /home/takefive/.local/share/soloist/credentials/api_key' \
   && "${SSH[@]}" 'test -x /opt/soloist/soloist'; then
   sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$KEYFILE" \
     | "${SSH[@]}" 'sudo -u takefive sh -c "umask 077; /opt/soloist/soloist setup-api-key"'
   "${SSH[@]}" 'uid=$(id -u takefive); sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid systemctl --user restart soloist'
+fi
+
+if "${SSH[@]}" 'grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null'; then
+  echo "Pi: reboot once so that onboard and HDMI audio are off (config.txt)."
 fi

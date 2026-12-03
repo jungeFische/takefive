@@ -13,6 +13,7 @@ Run as the user that owns PipeWire.
 """
 
 import json
+import os
 import subprocess
 import sys
 
@@ -40,11 +41,16 @@ def streams(objs):
 
 
 def dac_sink(objs):
-    for o in objs:
-        props = o.get("info", {}).get("props", {})
-        if props.get("media.class") == "Audio/Sink" and props.get("node.name", "").startswith("alsa_output."):
-            return props["node.name"]
-    return None
+    """The DAC: $TF_DAC if set, else a USB sink, else the first ALSA sink."""
+    if os.environ.get("TF_DAC"):
+        return os.environ["TF_DAC"]
+    names = [
+        o["info"]["props"]["node.name"] for o in objs
+        if o.get("info", {}).get("props", {}).get("media.class") == "Audio/Sink"
+        and o["info"]["props"].get("node.name", "").startswith("alsa_output.")
+    ]
+    usb = [n for n in names if ".usb-" in n]
+    return (usb or names or [None])[0]
 
 
 def meta(*args):

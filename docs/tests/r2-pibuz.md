@@ -29,7 +29,10 @@ nicht.
 - pibuz: `audio.backend = pipewire`, `qconnect.volume_mode = external`,
   `[server] bind = "127.0.0.1"` in `pibuz.toml`, Drop-in mit
   `ExecStopPost=/usr/bin/pw-metadata -n settings 0 clock.force-rate 0`. Alles
-  in `scripts/vm/provision.sh`.
+  in `scripts/test/provision.sh`.
+- **Überholt durch R5:** Die Rate setzt jetzt der Kern. pibuz läuft mit
+  `audio.skip_sink_switch = true` und setzt die Rate gar nicht mehr. Das
+  `ExecStopPost` ist entfallen ([r5-routing.md](r5-routing.md)).
 
 ## Werkzeuge
 

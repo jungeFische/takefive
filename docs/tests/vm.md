@@ -19,7 +19,7 @@ fehlenden zweiten Pi 4.
 ```sh
 scripts/vm/create.sh                         # VM in UTM anlegen und starten
 scripts/build.sh                             # pibuz, shairport-sync, nqptp bauen
-scripts/vm/provision.sh admin@takefive-dev.local
+scripts/test/provision.sh admin@takefive-dev.local
 ```
 
 - `create.sh` lädt das Cloud-Image, prüft es gegen `SHA512SUMS` und baut ein

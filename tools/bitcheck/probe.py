@@ -11,9 +11,14 @@ Software volume, resampling or dither set those bits.
 Prints the loopback's hw_params, the effective bit depth of a recording, and
 volume and rate of the sink and the playing streams. Run as the user that
 owns PipeWire, while something plays.
+
+On a real DAC (no loopback, as on the Pi) there is nothing to record: it then
+prints the hw_params of the USB card ($PROBE_CARD, or the first card with a
+usbid) and the PipeWire side only.
 """
 
 import argparse
+import glob
 import json
 import os
 import subprocess
@@ -22,11 +27,21 @@ import tempfile
 
 import numpy as np
 
-PLAYBACK_PARAMS = "/proc/asound/Loopback/pcm0p/sub0/hw_params"
+LOOPBACK = "/proc/asound/Loopback/pcm0p/sub0/hw_params"
 
 
-def hw_params():
-    with open(PLAYBACK_PARAMS) as f:
+def usb_params():
+    """hw_params path of the USB DAC: $PROBE_CARD or the first card with a usbid."""
+    if os.environ.get("PROBE_CARD"):
+        return f"/proc/asound/{os.environ['PROBE_CARD']}/pcm0p/sub0/hw_params"
+    for card in sorted(glob.glob("/proc/asound/card[0-9]*")):
+        if os.path.exists(os.path.join(card, "usbid")):
+            return os.path.join(card, "pcm0p/sub0/hw_params")
+    return None
+
+
+def hw_params(path):
+    with open(path) as f:
         text = f.read().strip()
     if text == "closed":
         return None
@@ -75,12 +90,25 @@ def main():
     ap.add_argument("--seconds", type=int, default=5)
     args = ap.parse_args()
 
-    hw = hw_params()
+    loopback = os.path.exists(LOOPBACK)
+    path = LOOPBACK if loopback else usb_params()
+    if path is None:
+        print("no loopback and no USB DAC found")
+        return 2
+    hw = hw_params(path)
     if hw is None:
-        print("nothing plays: the loopback's playback side is closed")
+        print(f"nothing plays: {path} is closed")
         return 2
     rate = int(hw["rate"].split()[0])
-    print(f"loopback: {hw['format']} {rate} Hz, period {hw['period_size']}")
+    print(f"{'loopback' if loopback else path}: {hw['format']} {rate} Hz, period {hw['period_size']}")
+    if not loopback:
+        for n in nodes():
+            print(
+                f"{n['class']:20} {n['id']:>4} {n['state']:9} {n['rate']} {n['format']} "
+                f"vol={n['volume']} ch={n['channelVolumes']} soft={n['softVolumes']} "
+                f"mute={n['mute']}  {n['name']}"
+            )
+        return 0
 
     tmp = tempfile.mkdtemp(prefix="probe-")
     left, right = os.path.join(tmp, "l.raw"), os.path.join(tmp, "r.raw")

@@ -1,0 +1,116 @@
+# Testblock auf t1000 (S2.2)
+
+Checkliste für den Block auf dem Pi 4 mit einer Test-SD-Karte. Während des
+Blocks spielt t1000 keine Musik. Termin nur nach Absprache. Ergebnisse kommen
+in die Dateien der jeweiligen Tests (`r1-dac.md` usw.).
+
+Kurzschreibweise in den Befehlen: `T` führt einen Befehl als `takefive` mit
+dessen PipeWire-Umgebung aus (siehe [vm.md](vm.md)).
+
+## Vorher (ohne Pi)
+
+1. **Material:** eine zweite microSD-Karte (ab 16 GB), ein Kartenleser am Mac.
+   Für das Abbild der Volumio-Karte etwa 35 GB frei auf dem Mac.
+2. **Test-Karte schreiben** mit dem Raspberry Pi Imager (macht der Nutzer, weil
+   das WLAN-Passwort hineingehört):
+   - In den Einstellungen des Imagers die Telemetrie ausschalten.
+   - Gerät: Raspberry Pi 4. System: „Raspberry Pi OS Lite (64-bit)“ (Trixie).
+   - Anpassungen:
+     - Hostname `takefive-test`
+     - Benutzer `admin` (ein Passwort verlangt der Imager, gebraucht wird es nicht)
+     - SSH an, „nur Public-Key“, Schlüssel aus `~/.ssh/id_ed25519.pub`
+     - WLAN mit Land DE
+     - Zeitzone Europe/Berlin, Tastatur de
+3. Auf dem Mac `scripts/build.sh` laufen lassen, falls sich etwas geändert hat.
+
+## Ablauf am Termin
+
+Geschätzt 3 bis 4 Stunden, dazu R7 über mehrere Stunden.
+
+### 1. Umstecken (15 Minuten)
+
+- [ ] Volumio sauber herunterfahren (`ssh volumio@t1000… sudo poweroff`), Strom
+  ab.
+- [ ] Volumio-Karte entnehmen und am Mac als Abbild sichern (Rückweg):
+  `diskutil list`, die Karte eindeutig bestimmen, dann
+  `sudo dd if=/dev/rdiskN bs=4m | gzip > ~/VMs/volumio-t1000-<Datum>.img.gz`.
+  Die Karte danach unverändert aufbewahren.
+- [ ] Test-Karte einsetzen, Strom an. DAC und Verstärker sind an.
+- [ ] Warten, bis `ssh admin@takefive-test.local` geht.
+
+### 2. Einrichten (20 Minuten)
+
+- [ ] `scripts/test/provision.sh admin@takefive-test.local`
+- [ ] Neustart (Klinken- und HDMI-Ton aus). Danach `aplay -l`: nur noch der DAC
+  (und eventuell die Karten des Displays).
+- [ ] `T wpctl status`: Parkplatz und der USB-DAC (`…usb-MISSION…pro-output-0`)
+  als Sinks.
+
+### 3. R1 Teil 2: DAC-Regler (30 Minuten)
+
+Ziel: Der Regler bleibt auf 0 dB, PipeWire fasst ihn nicht an.
+
+- [ ] Wert direkt nach dem Start: `amixer -c M20 contents` (beide Elemente).
+- [ ] Regler bewusst auf einen anderen Wert stellen
+  (`amixer -c M20 cset numid=4 100,100`), PipeWire und WirePlumber neu starten.
+  Bleibt der Wert? Erst mit der Regel `20-takefive-dac.conf` („Pro Audio“),
+  dann ohne sie (Datei umbenennen, WirePlumber neu starten).
+- [ ] Während Wiedergabe (pibuz über `tf-route pibuz`): Regler unverändert?
+  `probe`: Sink und Stream auf 1,0, keine `softVolumes` ≠ 1.
+- [ ] Gespeicherten Zustand auf 0 dB setzen (`amixer … 127,127`,
+  `sudo alsactl store`), Verstärker aus und wieder an. Wert nach dem
+  Wiederkommen? Kommt er von `alsactl restore` oder vom DAC selbst? Dazu
+  einmal mit anderem gespeichertem Wert wiederholen.
+- [ ] HID-Tasten: `sudo apt-get install evtest`, `sudo evtest`, das
+  MISSION-Gerät wählen. Der Nutzer drückt auf der Fernbedienung Lautstärke,
+  Stumm, Play/Pause, Weiter, Zurück. Was kommt an? Ändert eine Lautstärketaste
+  den ALSA-Wert?
+
+### 4. R2 auf dem Pi: Raten und Last (30 Minuten)
+
+- [ ] Qobuz-Titel 16/44,1, 24/96 und 24/192 über pibuz, jeweils `tf-route pibuz`.
+- [ ] Je Titel: `cat /proc/asound/card*/pcm0p/sub0/hw_params` (Rate, Format
+  `S32_LE`), `T probe`.
+- [ ] Bei 192 kHz eine Minute `T pw-top -b` (Spalte ERR), `top` (Last), im
+  Journal nach Unterläufen suchen.
+- [ ] Hören (Nutzer): Aussetzer? Knacken oder Lücke beim Wechsel zwischen
+  Titeln verschiedener Rate?
+
+### 5. R3 und R4 auf dem Pi (20 Minuten)
+
+- [ ] AirPlay vom iPhone, `tf-route shairport-sync`. Taktanpassung am echten
+  DAC: shairport-sync kurz mit `--statistics` (Drop-in wie in R3), Spalte
+  „All Sync PPM“.
+- [ ] Spotify, `tf-route soloist`, `soloist ctl volume 50`: Stream bleibt auf
+  1,0.
+
+### 6. R6: Kaltstart, DAC an und aus (30 Minuten)
+
+- [ ] Dreimal `sudo reboot` mit eingeschaltetem Verstärker. Danach ohne Eingriff:
+  alle Dienste aktiv, Parkplatz Standard-Sink, DAC da, Uhrzeit synchron
+  (`timedatectl`). Qobuz, Spotify und AirPlay finden das Gerät.
+- [ ] Einmal mit ausgeschaltetem Verstärker starten, nach dem Start einschalten.
+  Erscheint der DAC in PipeWire?
+- [ ] Während der Wiedergabe den Verstärker aus- und wieder einschalten. Wohin
+  geht der Stream, solange der DAC fehlt (Parkplatz, nicht Dummy-Sink)? Wird er
+  danach wieder mit dem DAC verbunden, oder muss der Kern neu verschieben?
+- [ ] Knackt es, wenn PipeWire den DAC nach etwa 5 s Leerlauf schließt?
+  (Nutzer hört hin.) Wenn ja: `session.suspend-timeout-seconds = 0` testen.
+- [ ] Logs früherer Starts: `journalctl --list-boots`.
+
+### 7. R7: WLAN und mDNS (Stunden)
+
+- [ ] `iw dev wlan0 get power_save`: aus.
+- [ ] Das Gerät über mehrere Stunden in Qobuz-, Spotify- und AirPlay-Auswahl
+  sichtbar? Stichproben durch den Nutzer.
+- [ ] avahi-Namenskonflikt wie in der VM (`takefive-test-2.local`)?
+  `journalctl -u avahi-daemon | grep -i conflict`.
+- [ ] Optional: Router-Neustart, danach wieder sichtbar?
+- Ob R7 über Nacht läuft (dann bleibt t1000 bis zum Morgen ohne Volumio),
+  wird am Termin entschieden.
+
+### 8. Zurück zu Volumio (10 Minuten)
+
+- [ ] `sudo poweroff`, Strom ab, Test-Karte entnehmen.
+- [ ] Volumio-Karte einsetzen, Strom an.
+- [ ] Prüfen, dass t1000 spielt (Qobuz, Spotify, AirPlay).
