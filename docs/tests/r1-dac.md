@@ -37,29 +37,27 @@ Pi. Unter Volumio nutzt sie niemand.
 
 ## Folgen
 
-- **1 dB pro Stufe ist fein genug.** Variante B (nur der Hardware-Regler)
-  braucht keinen Ausgleich in Software.
 - **Das An- und Abmelden des DAC ist der Normalfall**, nicht der Sonderfall:
   - PipeWire verliert den Sink, und der Kern muss neu verbinden.
-  - Beim Wiederkommen liest der Kern den Regler neu. Er setzt nichts, außer der
-    Wert liegt über dem Höchstwert.
   - Die udev-Regel von `alsa-utils` stellt beim Anmelden gespeicherte
     Reglerwerte wieder her (`alsactl restore`). Auf t1000 ist dort 0 dB, also
-    voller Pegel, gespeichert. Im Grundsystem muss das abgeschaltet oder auf
-    einen sicheren Wert gebracht werden.
-- Welches der beiden Elemente (Index 0 oder 1) der Kern stellt, wird in
-  Teil 2 (S2.2) geprüft. Ebenso, ob der DAC selbst beim Einschalten einen Wert
-  setzt.
+    voller Pegel, gespeichert. Genau das ist gewollt: Das Grundsystem legt
+    diesen Zustand fest ab.
+- Ob der DAC beim Einschalten selbst einen Wert setzt und ob danach beide
+  Elemente auf 0 dB stehen, wird in Teil 2 (S2.2) geprüft.
 - `allowed-rates = [ 44100 48000 88200 96000 176400 192000 352800 384000 ]`,
   alle Raten des DAC. Die Quellen liefern höchstens 192 kHz.
 - PipeWire gibt F32 als `S32_LE` an den DAC. 24 Bit passen verlustfrei in F32,
   solange nichts gerechnet und nicht gedithert wird (R2).
 - DSD wird nicht gebraucht, keine Quelle liefert es.
 
+## Entscheidung
+
+Der DAC ist im Verstärker Mission 778X eingebaut. Geregelt wird im Alltag am
+Verstärker, nicht in den Apps. Deshalb läuft der DAC fest auf 0 dB, und der
+Kern regelt keine Lautstärke (README, Abschnitt „Lautstärke“, 3.12.2026).
+
 ## Offen
 
-- Wo wird im Alltag die Lautstärke gestellt? Volumio steht auf 100, der DAC
-  also auf 0 dB. Wenn am Gerät selbst geregelt wird, ändert das die Rolle des
-  DAC-Reglers (siehe README, Lautstärke).
 - Was lösen die HID-Tasten aus, und ändert ein eigener Regler am Gerät den
   ALSA-Wert? Prüfen im Testblock S2.2 mit `evtest`.
