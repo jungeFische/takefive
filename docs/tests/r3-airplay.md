@@ -9,7 +9,7 @@ Aussetzer.
 | Frage | Ergebnis |
 | --- | --- |
 | Bauen sich shairport-sync und nqptp? | Ja (S0.3). nqptp läuft als System-Dienst (Ports 319/320), shairport-sync als Benutzerdienst von `takefive` (Port 7000) |
-| Was kommt an? | Vom iPhone: „Realtime“, **ALAC 16 Bit/44,1 kHz**, verlustfrei. Von einem Sender „Wohnzimmer“: „Buffered“, **AAC 48 kHz**, verlustbehaftet. shairport-sync gibt im Format des Senders aus (S16 bzw. S32) |
+| Was kommt an? | Direkt vom iPhone: „Realtime“, **ALAC 16 Bit/44,1 kHz**, verlustfrei. Über das Apple TV „Wohnzimmer“ als Absender: „Buffered“, **AAC 48 kHz**, verlustbehaftet. Gespielt wurde aus Apple Music und Qobuz auf dem iPhone. Welche App welche Verbindung erzeugt hat, ist nicht sicher zugeordnet. shairport-sync gibt im Format des Senders aus (S16 bzw. S32) |
 | Bit-genau? | **Ja, bis auf die Taktanpassung**, wenn die Rate stimmt. Wirksame Bittiefe 16 bei ALAC 16/44,1 kHz |
 | Stimmt die Rate von selbst? | **Nein.** shairport-sync meldet seine Rate nicht als `node.rate`. PipeWire bleibt bei 48 kHz und rechnet 44,1 kHz um, auch nach Leerlauf. Abhilfe: Der Kern setzt `clock.force-rate` (siehe unten) |
 | Play/Pause, Weiter über MPRIS? | **Ja**, vom iPhone: `Pause`, `Play`, `Next` wirken. `CanControl`, `CanGoNext` und `CanPause` sind `true` |
@@ -72,5 +72,6 @@ T busctl --user get-property org.mpris.MediaPlayer2.ShairportSync \
 
 - Vom Mac wurde nicht getestet.
 - Welche App auf dem iPhone „Realtime“ mit ALAC sendet und wann „Buffered“ mit
-  AAC kommt, ist nicht geklärt. Das bestimmt, ob Apple Music verlustfrei
-  ankommt.
+  AAC kommt, ist nicht sicher geklärt. Sicher ist: Läuft es über das Apple TV,
+  kommt AAC. Das bestimmt, ob Apple Music verlustfrei ankommt. Für Qobuz ist
+  ohnehin pibuz der Weg.
