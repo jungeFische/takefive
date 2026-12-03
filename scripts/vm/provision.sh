@@ -1,7 +1,10 @@
 #!/bin/bash
-# Set up the audio test stack in the test VM (S0.2), idempotent:
-# PipeWire as user services of "takefive" (lingering, no login session),
-# snd-aloop as stand-in DAC, the programs from build/out in /usr/local/bin.
+# Set up the audio test stack in the test VM, idempotent:
+# - PipeWire as user services of "takefive" (lingering, no login session)
+#   with the takefive configuration from setup/etc
+# - snd-aloop as stand-in DAC
+# - the programs from build/out in /usr/local/bin, pibuz as user service
+# - the test tools from tools/bitcheck (bitcheck, probe)
 # This is a precursor of the real setup script (S3.1), kept to the minimum
 # the risk tests need.
 #
@@ -16,12 +19,22 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 # Runtime packages of the programs built by scripts/build.sh.
 RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
 
+# Configuration and test tools travel as one tar stream into /tmp/takefive.
+tar -C "$ROOT" -cf - setup/etc tools/bitcheck \
+  | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
+
 "${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber \
-  pulseaudio-utils rtkit dbus-user-session alsa-utils sox $RUNTIME >/dev/null
+  pulseaudio-utils rtkit dbus-user-session alsa-utils sox curl \
+  python3-numpy $RUNTIME >/dev/null
+
+# takefive's PipeWire and WirePlumber configuration.
+cp -r /tmp/takefive/setup/etc/. /etc/
+install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
+install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 
 # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
 # recorded from hw:Loopback,1 bit for bit. One substream keeps it simple.
@@ -60,10 +73,33 @@ done
 
 "${SSH[@]}" 'bash -euo pipefail -s' <<'EOF'
 uid=$(id -u takefive)
-as_takefive() { sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }
-for i in $(seq 1 20); do as_takefive systemctl --user is-active -q pipewire wireplumber && break; sleep 1; done
-echo "pipewire: $(as_takefive systemctl --user is-active pipewire) wireplumber: $(as_takefive systemctl --user is-active wireplumber) pipewire-pulse: $(as_takefive systemctl --user is-active pipewire-pulse)"
-as_takefive wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
+T() { sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }
+for i in $(seq 1 20); do T systemctl --user is-active -q pipewire wireplumber && break; sleep 1; done
+
+# pibuz: control API on loopback only, PipeWire output, volume left to the
+# amplifier, and the forced rate reset even after a crash.
+home=/home/takefive
+T mkdir -p "$home/.config/pibuz" "$home/.config/systemd/user/pibuz.service.d"
+printf '[server]\nbind = "127.0.0.1"\n' | T tee "$home/.config/pibuz/pibuz.toml" >/dev/null
+T sh -c "pibuz service systemd > $home/.config/systemd/user/pibuz.service"
+T tee "$home/.config/systemd/user/pibuz.service.d/takefive.conf" >/dev/null <<'UNIT'
+[Unit]
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+# pibuz forces the graph rate; after a crash or SIGKILL nobody would reset it.
+ExecStopPost=/usr/bin/pw-metadata -n settings 0 clock.force-rate 0
+UNIT
+T pibuz settings set audio.backend pipewire >/dev/null
+T pibuz settings set qconnect.volume_mode external >/dev/null
+T pibuz settings set qconnect.device_name "$(hostname)" >/dev/null
+T systemctl --user daemon-reload
+T systemctl --user enable -q pibuz
+T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz
+
+sleep 3
+for s in pipewire wireplumber pipewire-pulse pibuz; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
+T wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
 for b in nqptp shairport-sync pibuz; do
   case $b in pibuz) arg=--version ;; *) arg=-V ;; esac
   command -v $b >/dev/null && echo "$b: $($b $arg 2>&1 | head -1)"
