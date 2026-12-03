@@ -20,7 +20,7 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
 
 # Configuration and test tools travel as one tar stream into /tmp/takefive.
-tar -C "$ROOT" -cf - setup/etc tools/bitcheck \
+COPYFILE_DISABLE=1 tar --no-mac-metadata -C "$ROOT" -cf - setup/etc tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
 
 "${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
@@ -31,7 +31,7 @@ apt-get install -y -qq --no-install-recommends \
   pulseaudio-utils rtkit dbus-user-session alsa-utils sox curl \
   python3-numpy $RUNTIME >/dev/null
 
-# takefive's PipeWire and WirePlumber configuration.
+# takefive's configuration: PipeWire, WirePlumber, shairport-sync, units.
 cp -r /tmp/takefive/setup/etc/. /etc/
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
@@ -70,6 +70,9 @@ for name in nqptp shairport-sync pibuz; do
   scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/$name"
   "${SSH[@]}" "sudo install -m755 /tmp/$name /usr/local/bin/$name && rm /tmp/$name"
 done
+
+# nqptp needs ports 319 and 320 and runs as a system service.
+"${SSH[@]}" 'sudo systemctl daemon-reload && sudo systemctl enable -q nqptp && sudo systemctl restart nqptp'
 
 "${SSH[@]}" 'bash -euo pipefail -s' <<'EOF'
 uid=$(id -u takefive)
@@ -119,11 +122,11 @@ WantedBy=default.target
 UNIT
 
 T systemctl --user daemon-reload
-T systemctl --user enable -q pibuz soloist
-T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist
+T systemctl --user enable -q pibuz soloist shairport-sync
+T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync
 
 sleep 3
-for s in pipewire wireplumber pipewire-pulse pibuz soloist; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
+for s in pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
 T wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
 for b in nqptp shairport-sync pibuz; do
   case $b in pibuz) arg=--version ;; *) arg=-V ;; esac

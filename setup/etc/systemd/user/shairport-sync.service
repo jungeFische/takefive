@@ -1,0 +1,13 @@
+# AirPlay 2 receiver as a user service of "takefive": PipeWire and the session
+# bus (MPRIS, D-Bus) are per user. Needs nqptp running as a system service.
+[Unit]
+Description=Shairport Sync - AirPlay 2 receiver
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/local/bin/shairport-sync
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
