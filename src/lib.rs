@@ -4,4 +4,6 @@
 //! of them reaches the DAC at a time, at its own rate. See README.md.
 
 pub mod config;
+pub mod graph;
+pub mod pipewire;
 pub mod state;

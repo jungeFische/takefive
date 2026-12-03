@@ -3,8 +3,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use log::{error, info};
-use takefive::config;
+use std::time::Instant;
+
+use log::{debug, error, info, warn};
+use takefive::config::{self, Config};
+use takefive::graph::Graph;
+use takefive::pipewire::{self, Message, Tracker};
+use takefive::state::{Command, Core, Source};
+use tokio::sync::mpsc;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -102,9 +108,82 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    shutdown_signal().await;
+    let code = run(&cfg).await;
     info!("stopped");
-    ExitCode::SUCCESS
+    code
+}
+
+/// The sources the core looks after, from the configuration.
+fn enabled_sources(cfg: &Config) -> Vec<Source> {
+    let s = &cfg.sources;
+    [
+        (s.pibuz.enabled, Source::Pibuz),
+        (s.soloist.enabled, Source::Soloist),
+        (s.airplay.enabled, Source::Airplay),
+    ]
+    .into_iter()
+    .filter_map(|(on, source)| on.then_some(source))
+    .collect()
+}
+
+/// The main loop: PipeWire graph changes in, state machine, commands out.
+async fn run(cfg: &Config) -> ExitCode {
+    let enabled = enabled_sources(cfg);
+    let (tx, mut rx) = mpsc::channel(64);
+    pipewire::spawn_monitor(tx);
+    let mut graph = Graph::default();
+    let mut tracker = Tracker::default();
+    let mut core = Core::new();
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
+    loop {
+        let msg = tokio::select! {
+            _ = &mut shutdown => return ExitCode::SUCCESS,
+            msg = rx.recv() => msg,
+        };
+        match msg {
+            None => {
+                error!("PipeWire monitor ended");
+                return ExitCode::FAILURE;
+            }
+            Some(Message::Reset) => {
+                graph.clear();
+                tracker.reset();
+            }
+            Some(Message::Batch(batch)) => {
+                graph.apply(&batch);
+                let update = tracker.update(&graph, &cfg.audio.dac, &enabled);
+                for w in &update.warnings {
+                    warn!("{w}");
+                }
+                let now = Instant::now();
+                let mut commands = Vec::new();
+                for event in update.events {
+                    debug!("event: {event:?}");
+                    commands.extend(core.handle(now, event));
+                }
+                if update.dac_returned {
+                    info!("DAC is back");
+                    commands.push(Command::Route(core.routed()));
+                }
+                for command in commands {
+                    execute(cfg, &graph, command).await;
+                }
+            }
+        }
+    }
+}
+
+async fn execute(cfg: &Config, graph: &Graph, command: Command) {
+    match command {
+        Command::Route(route) => {
+            let dac = graph.dac(&cfg.audio.dac).map(|s| s.name);
+            pipewire::apply_route(graph, route, dac.as_deref(), &cfg.audio.park).await;
+        }
+        // The source modules that pause pibuz, Soloist and AirPlay come with
+        // S4.5 and S5.x.
+        Command::Pause(source) => info!("pause {source:?}: no source module yet"),
+    }
 }
 
 #[cfg(test)]
