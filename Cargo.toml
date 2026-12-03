@@ -1,0 +1,21 @@
+[package]
+name = "takefive"
+version = "0.1.0"
+edition = "2024"
+description = "Core of takefive, a lean network player for the Raspberry Pi"
+license = "MIT"
+publish = false
+
+[dependencies]
+env_logger = { version = "0.11", default-features = false }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt", "signal"] }
+toml = "1"
+
+[profile.release]
+# Small binary for the Pi; panics end the process and systemd restarts it.
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

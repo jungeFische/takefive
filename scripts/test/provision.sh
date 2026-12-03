@@ -5,8 +5,9 @@
 # - VM: snd-aloop as stand-in DAC. Pi: onboard and HDMI audio off, so the USB
 #   DAC is the only output; Wi-Fi power saving off
 # - persistent journal, so logs of earlier boots survive (cold start tests)
-# - the programs from build/out in /usr/local/bin, pibuz, Soloist and
-#   shairport-sync as user services, nqptp as system service
+# - the programs from build/out in /usr/local/bin, pibuz, Soloist,
+#   shairport-sync and the takefive core as user services, nqptp as system
+#   service
 # - the test tools from tools/bitcheck (bitcheck, probe, tf-route)
 # This is a precursor of the real setup script (S3.1), kept to the minimum
 # the risk tests need.
@@ -88,7 +89,7 @@ fi
 EOF
 
 # Programs from build/out.
-for name in nqptp shairport-sync pibuz; do
+for name in nqptp shairport-sync pibuz takefive; do
   bin="$ROOT/build/out/$name/bin/$name"
   [ -f "$bin" ] || continue
   # Not /tmp/$name: shairport-sync keeps a directory of that name for covers.
@@ -143,14 +144,14 @@ WantedBy=default.target
 UNIT
 
 T systemctl --user daemon-reload
-T systemctl --user enable -q pibuz soloist shairport-sync
-T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync
+T systemctl --user enable -q pibuz soloist shairport-sync takefive
+T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive
 
 sleep 3
-for s in pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
+for s in pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
 T wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
-for b in nqptp shairport-sync pibuz; do
-  case $b in pibuz) arg=--version ;; *) arg=-V ;; esac
+for b in nqptp shairport-sync pibuz takefive; do
+  case $b in pibuz | takefive) arg=--version ;; *) arg=-V ;; esac
   command -v $b >/dev/null && echo "$b: $($b $arg 2>&1 | head -1)"
 done
 EOF

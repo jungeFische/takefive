@@ -1,0 +1,13 @@
+# The takefive core as a user service of "takefive", next to PipeWire and the
+# sources it controls.
+[Unit]
+Description=takefive core
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/local/bin/takefive
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

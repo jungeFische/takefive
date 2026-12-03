@@ -1,0 +1,23 @@
+# Configuration of the takefive core. Every key is optional; the values shown
+# are the defaults. Unknown keys are errors.
+
+# Name shown in the Qobuz, Spotify and AirPlay apps. Empty: the host name.
+device_name = ""
+
+[audio]
+# PipeWire node name of the DAC sink. "auto": the first USB sink.
+dac = "auto"
+# The silent sink every new stream starts in; only the core moves the stream
+# of the active source to the DAC.
+park = "takefive-park"
+
+[sources.pibuz]
+enabled = true
+api = "http://127.0.0.1:8182"
+
+[sources.soloist]
+enabled = true
+ws = "ws://127.0.0.1:9876"
+
+[sources.airplay]
+enabled = true

@@ -1,10 +1,11 @@
 #!/bin/bash
-# Build the programs takefive needs from source, for arm64 (Debian trixie).
+# Build takefive and the programs it needs from source, for arm64 (Debian
+# trixie).
 #
-#   scripts/build.sh [pibuz|shairport-sync|nqptp|all]   (default: all)
+#   scripts/build.sh [takefive|pibuz|shairport-sync|nqptp|all]   (default: all)
 #
-# Sources are cloned to ~/.cache/takefive/src at the versions pinned in
-# build/versions.env. The build runs in the container from build/Dockerfile.
+# takefive is built from this repository. The other sources are cloned to
+# ~/.cache/takefive/src at the versions pinned in build/versions.env. The build runs in the container from build/Dockerfile.
 # Results go to build/out/<name>/:
 #   bin/                  the program
 #   VERSION               what the program reports about itself
@@ -26,9 +27,9 @@ source "$ROOT/build/versions.env"
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
 
 case "$WHAT" in
-  pibuz | shairport-sync | nqptp) NAMES=("$WHAT") ;;
-  all) NAMES=(nqptp shairport-sync pibuz) ;;
-  *) echo "usage: $0 [pibuz|shairport-sync|nqptp|all]" >&2; exit 1 ;;
+  takefive | pibuz | shairport-sync | nqptp) NAMES=("$WHAT") ;;
+  all) NAMES=(nqptp shairport-sync pibuz takefive) ;;
+  *) echo "usage: $0 [takefive|pibuz|shairport-sync|nqptp|all]" >&2; exit 1 ;;
 esac
 
 # Clone or update a source tree and check out the pinned ref.
@@ -60,6 +61,7 @@ for name in "${NAMES[@]}"; do
     pibuz) fetch pibuz "$PIBUZ_REPO" "$PIBUZ_REF" "$PIBUZ_COMMIT" ;;
     shairport-sync) fetch shairport-sync "$SHAIRPORT_SYNC_REPO" "$SHAIRPORT_SYNC_REF" "$SHAIRPORT_SYNC_COMMIT" ;;
     nqptp) fetch nqptp "$NQPTP_REPO" "$NQPTP_REF" "$NQPTP_COMMIT" ;;
+    takefive) echo "takefive: $(git -C "$ROOT" describe --always --dirty)" ;;
   esac
 done
 
@@ -69,9 +71,11 @@ for name in "${NAMES[@]}"; do
   echo "building $name"
   rm -rf "${OUT:?}/$name"
   mkdir -p "$OUT/$name/bin"
+  src="$SRC/$name"
+  [ "$name" = takefive ] && src="$ROOT"
   docker run --rm --platform linux/arm64 \
     -e NAME="$name" \
-    -v "$SRC/$name":/src:ro -v "$OUT/$name":/out \
+    -v "$src":/src:ro -v "$OUT/$name":/out \
     -v takefive-cargo-registry:/usr/local/cargo/registry \
     -v takefive-rustup:/usr/local/rustup \
     -v "takefive-target-$name":/target \
@@ -104,6 +108,12 @@ for name in "${NAMES[@]}"; do
           CARGO_TARGET_DIR=/target cargo build -q --locked --release -p pibuz
           install -m755 /target/release/pibuz /out/bin/
           /out/bin/pibuz --version >/out/VERSION
+          ;;
+        takefive)
+          cd /src
+          CARGO_TARGET_DIR=/target cargo build -q --locked --release
+          install -m755 /target/release/takefive /out/bin/
+          /out/bin/takefive --version >/out/VERSION
           ;;
       esac
       # Map the shared libraries the program links to Debian packages.
