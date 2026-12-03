@@ -51,8 +51,10 @@ Englisch.
   Emulation bricht das Dekodieren) und hat kein SPI und kein GPIO.
 - Einen zweiten Pi 4 gibt es im Moment nicht. Entwickelt und vorgetestet wird
   in einer arm64-VM mit Debian Trixie in UTM auf dem Mac (M1, ohne Emulation),
-  mit `snd-aloop` als DAC-Ersatz. Tests auf dem Pi laufen mit einer
-  Test-SD-Karte in t1000, gebündelt und nur nach Absprache.
+  mit `snd-aloop` als DAC-Ersatz: `admin@takefive-dev.local`, gleicher
+  SSH-Schlüssel. Anlegen und Einrichten per Skript, siehe `docs/tests/vm.md`.
+  UTM lässt sich über AppleScript steuern (`osascript`). Tests auf dem Pi
+  laufen mit einer Test-SD-Karte in t1000, gebündelt und nur nach Absprache.
 
 ## Bezug zum Volumio-Arbeitsbereich
 
