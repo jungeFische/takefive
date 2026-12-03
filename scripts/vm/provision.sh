@@ -93,15 +93,50 @@ UNIT
 T pibuz settings set audio.backend pipewire >/dev/null
 T pibuz settings set qconnect.volume_mode external >/dev/null
 T pibuz settings set qconnect.device_name "$(hostname)" >/dev/null
+# Soloist: Spotify's binary build, the API key stored by Soloist itself (not
+# on the command line), full volume at start, WebSocket on loopback.
+if [ ! -x /opt/soloist/soloist ]; then
+  curl -fsSL -o /tmp/soloist.tar.gz https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz
+  sudo mkdir -p /opt/soloist && sudo tar -C /opt/soloist -xzf /tmp/soloist.tar.gz
+fi
+T tee "$home/.config/systemd/user/soloist.service" >/dev/null <<'UNIT'
+[Unit]
+Description=Spotify Soloist (Spotify Connect receiver)
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+# The API key is stored in the data dir (soloist setup-api-key), not on the
+# command line. -i 100: start at full volume; the amplifier sets the level.
+ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100
+UMask=0077
+Restart=on-failure
+RestartSec=5
+# 10 = build expired; a restart does not help, a new build is needed.
+RestartPreventExitStatus=10
+
+[Install]
+WantedBy=default.target
+UNIT
+
 T systemctl --user daemon-reload
-T systemctl --user enable -q pibuz
-T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz
+T systemctl --user enable -q pibuz soloist
+T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist
 
 sleep 3
-for s in pipewire wireplumber pipewire-pulse pibuz; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
+for s in pipewire wireplumber pipewire-pulse pibuz soloist; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
 T wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
 for b in nqptp shairport-sync pibuz; do
   case $b in pibuz) arg=--version ;; *) arg=-V ;; esac
   command -v $b >/dev/null && echo "$b: $($b $arg 2>&1 | head -1)"
 done
 EOF
+
+# Soloist's API key, if there is one on the Mac and none in the VM yet. It is
+# piped to "soloist setup-api-key" and never shown.
+KEYFILE="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
+if [ -f "$KEYFILE" ] && "${SSH[@]}" 'sudo test ! -f /home/takefive/.local/share/soloist/credentials/api_key' \
+  && "${SSH[@]}" 'test -x /opt/soloist/soloist'; then
+  sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$KEYFILE" \
+    | "${SSH[@]}" 'sudo -u takefive sh -c "umask 077; /opt/soloist/soloist setup-api-key"'
+  "${SSH[@]}" 'uid=$(id -u takefive); sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid systemctl --user restart soloist'
+fi
