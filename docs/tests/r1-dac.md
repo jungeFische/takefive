@@ -10,12 +10,18 @@ Teil 1 (S0.1): nur lesend auf t1000 unter Volumio, am 3.12.2026.
 | Mixer-Element | `MISSION USB Audio 2.0  Playback Volume` (zwei Leerzeichen), zweimal vorhanden: Index 0 mit zwei Kanälen (links/rechts), Index 1 mit einem Kanal (wohl Master). Dazu je ein `Playback Switch` |
 | Stufen | 0 bis 127, also 128 Stufen |
 | dB-Bereich | −127 dB bis 0 dB, 1 dB pro Stufe (laut Treiber) |
-| Raten und Formate | **offen**: `/proc/asound/card*/stream0` gibt es nur bei eingeschaltetem DAC |
+| Raten | 44,1 / 48 / 88,2 / 96 / 176,4 / 192 / 352,8 / 384 kHz, asynchron mit Rückkanal |
+| Formate | `S32_LE` mit 24 gültigen Bits, `S16_LE`, natives DSD (`DSD_U32_BE`) |
+| Reglerwert nach dem Einschalten | beide Elemente 127 (0 dB). Die udev-Regel `90-alsa-restore.rules` ist aktiv, der Wert kann also aus `alsactl restore` stammen |
+| Volumio-Lautstärke | 100, also 0 dB am DAC |
+| HID-Tasten | Lautstärke auf/ab, Stumm, Play/Pause, Pause, Stopp, Weiter, Zurück (aus `/proc/bus/input/devices`, Bitmaske dekodiert) |
 | Volumio-Einstellung | Mixer-Typ Hardware, Element `MISSION USB Audio 2.0 `, Kurve logarithmisch, Höchstwert 100, keine Start-Lautstärke |
 
-Quelle: `/var/lib/alsa/asound.state` (Stand 29.11.2026, beide Regler auf 127 =
-0 dB) und `/data/configuration/audio_interface/alsa_controller/config.json`.
-Zum Zeitpunkt der Abfrage war der DAC nicht am USB angemeldet.
+Quellen: zuerst `/var/lib/alsa/asound.state` (Stand 29.11.2026) und
+`/data/configuration/audio_interface/alsa_controller/config.json`, weil der DAC
+aus war. Danach bei eingeschaltetem DAC: `/proc/asound/card5/stream0`,
+`amixer -c 5 contents`, `lsusb -v`, `/proc/bus/input/devices` und die
+Volumio-API (`getState`).
 
 ## Beobachtung: Der DAC kommt und geht
 
@@ -25,7 +31,9 @@ Gerät ausgeschaltet oder auf einen anderen Eingang gestellt wird. Beim
 Anmelden scheitert manchmal der erste Versuch (`device descriptor read/64,
 error -32`), der zweite klappt.
 
-Das Gerät meldet außerdem eine HID-Schnittstelle (Tasten oder Fernbedienung?).
+Das Gerät meldet außerdem eine HID-Schnittstelle mit Medientasten (siehe
+oben). Vermutlich schickt es Tasten der Fernbedienung oder des Geräts an den
+Pi. Unter Volumio nutzt sie niemand.
 
 ## Folgen
 
@@ -42,10 +50,16 @@ Das Gerät meldet außerdem eine HID-Schnittstelle (Tasten oder Fernbedienung?).
 - Welches der beiden Elemente (Index 0 oder 1) der Kern stellt, wird in
   Teil 2 (S2.2) geprüft. Ebenso, ob der DAC selbst beim Einschalten einen Wert
   setzt.
+- `allowed-rates = [ 44100 48000 88200 96000 176400 192000 352800 384000 ]`,
+  alle Raten des DAC. Die Quellen liefern höchstens 192 kHz.
+- PipeWire gibt F32 als `S32_LE` an den DAC. 24 Bit passen verlustfrei in F32,
+  solange nichts gerechnet und nicht gedithert wird (R2).
+- DSD wird nicht gebraucht, keine Quelle liefert es.
 
 ## Offen
 
-- Raten und Formate bei eingeschaltetem DAC (`stream0`). Daraus ergibt sich
-  `allowed-rates`.
-- Welches Gerät ist das genau? Hat es einen eigenen Lautstärke-Regler, und
-  ändert der den ALSA-Wert (HID oder USB-Rückmeldung)?
+- Wo wird im Alltag die Lautstärke gestellt? Volumio steht auf 100, der DAC
+  also auf 0 dB. Wenn am Gerät selbst geregelt wird, ändert das die Rolle des
+  DAC-Reglers (siehe README, Lautstärke).
+- Was lösen die HID-Tasten aus, und ändert ein eigener Regler am Gerät den
+  ALSA-Wert? Prüfen im Testblock S2.2 mit `evtest`.
