@@ -35,7 +35,8 @@ def streams(objs):
         if props.get("media.class") != "Stream/Output/Audio":
             continue
         fmt = (o["info"].get("params", {}).get("Format") or [{}])[0]
-        yield o["id"], binary.get(props.get("client.id")), fmt.get("rate"), props.get("node.name")
+        yield (o["id"], binary.get(props.get("client.id")), fmt.get("rate"),
+               props.get("node.name"), o["info"].get("state"))
 
 
 def dac_sink(objs):
@@ -57,17 +58,19 @@ def main():
     objs = dump()
     found = list(streams(objs))
     if sys.argv[1] == "--show":
-        for node, prog, rate, name in found:
-            print(f"{node:>4} {prog} {rate} {name}")
+        for node, prog, rate, name, state in found:
+            print(f"{node:>4} {prog} {rate} {state} {name}")
         return 0
     dac = dac_sink(objs)
     want = None if sys.argv[1] == "--none" else sys.argv[1]
-    routed = None
+    # A program may own several stream nodes (shairport-sync has one without a
+    # format); route the one that has a format, preferring a running one.
+    mine = [f for f in found if f[1] == want and f[2]]
+    mine.sort(key=lambda f: f[4] != "running")
+    routed = (mine[0][0], mine[0][2]) if mine else None
     # Park the others first, so the DAC never carries two streams.
-    for node, prog, rate, _ in found:
-        if prog == want and routed is None:
-            routed = (node, rate)
-        else:
+    for node, *_ in found:
+        if routed is None or node != routed[0]:
             meta(str(node), "target.object", PARK)
     if want and routed is None:
         print(f"no stream of {want}")
