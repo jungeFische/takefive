@@ -1,0 +1,50 @@
+# takefive
+
+Ein schlanker Netzwerk-Player für den Raspberry Pi: Raspberry Pi OS Lite,
+PipeWire und ein eigener Dienst in Rust. Er soll Volumio auf „t1000“ ersetzen.
+**Zuerst `README.md` lesen.** Dort stehen Ziel, Aufbau, Entscheidungen,
+Risiken und die Reihenfolge der Schritte.
+
+## Sprache
+
+Mit dem Nutzer auf Deutsch sprechen. Die Doku (`README.md` und weitere
+Markdown-Dateien) ist auf Deutsch. Code, Kommentare und Commit-Nachrichten auf
+Englisch.
+
+## Geräte
+
+- **Pi „t1000“** (Raspberry Pi 4, `volumio@t1000.example.org`) läuft noch mit
+  Volumio und ist im täglichen Gebrauch. Vor Neustarts, Änderungen an der
+  Boot-Konfiguration, Deinstallationen und allem, was die Wiedergabe
+  unterbricht, fragen. Das gilt auch für das Umstecken auf eine Test-SD-Karte.
+- SSH-Schlüssel: `~/.ssh/id_ed25519`.
+- Hardware (Display, Kabel, GPIO) nur bei ausgeschaltetem, stromlosem Gerät
+  anschließen oder umstecken lassen.
+- Die x86-VM „volumio-dev“ eignet sich nicht für Audio-Tests mit Soloist (die
+  Emulation bricht das Dekodieren) und hat kein SPI und kein GPIO.
+
+## Bezug zum Volumio-Arbeitsbereich
+
+`~/git/volumio` enthält das bisherige Setup. Daraus wird gelernt, dort wird
+für takefive nichts geändert:
+
+- `~/git/volumio/README.md`: Geräte, bekannte Probleme, Datenschutz-Übersicht
+- `plugins/volumio-pibuz`: pibuz-Anbindung, Lautstärke im Modus `external`,
+  Build-Skript `scripts/build-pibuz.sh` (Vorlage für den arm64-Build)
+- `plugins/volumio-soloist`: Soloist-Anbindung über WebSocket, Lautstärke-Echo,
+  `is_active`, Update-Prüfung in `lib/updater.js`
+- `pibuz/`: Checkout von pibuz (Upstream PhilipVinc/pibuz). **Fremdes Projekt,
+  nicht ändern.** Probleme in takefive lösen, Änderungen an pibuz höchstens als
+  Upstream-Vorschlag beschreiben.
+
+## Arbeitsweise
+
+- **Datensparsamkeit ist dem Nutzer wichtig:**
+  - keine Telemetrie, kein Konto, keine Daten an externe Dienste ohne Rückfrage
+  - fremde Programme (pibuz, shairport-sync, nqptp) aus dem Quellcode bauen,
+    Versionen festhalten, Installationsskripte vorher lesen
+  - jede Verbindung nach außen, die eine Komponente aufbaut, in der README
+    unter „Datenschutz“ eintragen
+- Rust, Edition 2024. Vor jedem Commit `cargo fmt` und `cargo clippy`.
+- Ändert sich eine Entscheidung oder kommt ein Ergebnis aus den Risiko-Tests
+  dazu, die `README.md` nachziehen.
