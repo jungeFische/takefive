@@ -11,7 +11,7 @@
 //!   `clock.force-rate` to its rate and moves it to the DAC, all with
 //!   `pw-metadata` (README, "Eine aktive Quelle"; risk test R5).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::BufReader;
 use std::process::{Command as StdCommand, Stdio};
 use std::thread;
@@ -106,11 +106,36 @@ pub struct Tracker {
     rates: HashMap<u32, u32>,
     dac: Option<String>,
     problems: BTreeSet<String>,
+    /// Sources whose own interface says they are paused although their
+    /// stream may run (AirPlay, see `mpris`). Cleared when the stream goes.
+    paused: HashSet<Source>,
 }
 
 impl Tracker {
+    /// Forgets the graph (PipeWire restarted). What the sources reported
+    /// themselves stays.
     pub fn reset(&mut self) {
-        *self = Tracker::default();
+        let paused = std::mem::take(&mut self.paused);
+        *self = Tracker {
+            paused,
+            ..Tracker::default()
+        };
+    }
+
+    /// True once the first graph has been evaluated.
+    pub fn started(&self) -> bool {
+        self.started
+    }
+
+    /// Records whether a source reports itself paused. Call [`update`] next.
+    ///
+    /// [`update`]: Tracker::update
+    pub fn set_paused(&mut self, source: Source, paused: bool) {
+        if paused {
+            self.paused.insert(source);
+        } else {
+            self.paused.remove(&source);
+        }
     }
 
     /// `dac` is the configured DAC name ("auto" or a node name), `enabled`
@@ -128,7 +153,13 @@ impl Tracker {
                 None => s.rate = self.rates.get(&s.id).copied(),
             }
         }
-        let now = best_streams(&streams, enabled);
+        let mut now = best_streams(&streams, enabled);
+        self.paused.retain(|source| now.contains_key(source));
+        for (source, (_, running)) in &mut now {
+            if self.paused.contains(source) {
+                *running = false;
+            }
+        }
         let dac_sink = g.dac(dac);
         let dac_name = dac_sink.as_ref().map(|s| s.name.clone());
 
@@ -405,6 +436,52 @@ mod tests {
         assert_eq!(t.update(&g, "auto", &ALL).events, vec![]);
         g.apply(&[stream(59, 43, "spotify", Some(44100), "running")]);
         assert_eq!(t.update(&g, "auto", &ALL).events, vec![]);
+    }
+
+    #[test]
+    fn a_paused_source_does_not_play_while_its_stream_runs() {
+        let airplay = |playing| Event::Playback {
+            source: Source::Airplay,
+            playing,
+            initial: false,
+        };
+        let mut b = base();
+        b.push(stream(59, 57, "Shairport Sync", Some(48000), "running"));
+        let mut g = graph(b);
+        let mut t = Tracker::default();
+        t.update(&g, "auto", &ALL);
+        // MPRIS says Paused; shairport-sync keeps the stream running.
+        t.set_paused(Source::Airplay, true);
+        assert_eq!(t.update(&g, "auto", &ALL).events, vec![airplay(false)]);
+        // Resumed in the app: a start again, though the stream never stopped.
+        t.set_paused(Source::Airplay, false);
+        assert_eq!(t.update(&g, "auto", &ALL).events, vec![airplay(true)]);
+        // The flag goes with the stream, so a stale one cannot block the next
+        // session.
+        t.set_paused(Source::Airplay, true);
+        t.update(&g, "auto", &ALL);
+        g.apply(&[json!({"id": 59, "info": null})]);
+        t.update(&g, "auto", &ALL);
+        g.apply(&[stream(61, 57, "Shairport Sync", Some(44100), "running")]);
+        let up = t.update(&g, "auto", &ALL);
+        assert!(up.events.contains(&airplay(true)), "{:?}", up.events);
+    }
+
+    #[test]
+    fn the_paused_flag_survives_a_pipewire_restart() {
+        let mut t = Tracker::default();
+        t.set_paused(Source::Airplay, true);
+        t.reset();
+        let mut b = base();
+        b.push(stream(59, 57, "Shairport Sync", Some(48000), "running"));
+        let up = t.update(&graph(b), "auto", &ALL);
+        assert!(
+            !up.events
+                .iter()
+                .any(|e| matches!(e, Event::Playback { playing: true, .. })),
+            "{:?}",
+            up.events
+        );
     }
 
     #[test]

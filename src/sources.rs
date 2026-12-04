@@ -40,7 +40,7 @@ pub async fn pause(cfg: &Config, source: Source) {
                 &[
                     "--user",
                     "call",
-                    "org.mpris.MediaPlayer2.ShairportSync",
+                    crate::mpris::SHAIRPORT,
                     "/org/mpris/MediaPlayer2",
                     "org.mpris.MediaPlayer2.Player",
                     "Pause",

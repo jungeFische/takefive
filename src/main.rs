@@ -144,57 +144,65 @@ async fn run(cfg: &Config) -> ExitCode {
         cfg.device_name(),
         state_rx,
     ));
+    let (mpris_tx, mut mpris_rx) = mpsc::channel(8);
+    if enabled.contains(&Source::Airplay) {
+        takefive::mpris::spawn_watch(mpris_tx);
+    }
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
-        let msg = tokio::select! {
+        tokio::select! {
             _ = &mut shutdown => return ExitCode::SUCCESS,
-            msg = rx.recv() => msg,
-        };
-        match msg {
-            None => {
-                error!("PipeWire monitor ended");
-                return ExitCode::FAILURE;
-            }
-            Some(Message::Reset) => {
-                graph.clear();
-                tracker.reset();
-            }
-            Some(Message::Batch(batch)) => {
-                graph.apply(&batch);
-                let update = tracker.update(&graph, &cfg.audio.dac, &enabled);
-                for w in &update.warnings {
-                    warn!("{w}");
+            msg = rx.recv() => match msg {
+                None => {
+                    error!("PipeWire monitor ended");
+                    return ExitCode::FAILURE;
                 }
-                let now = Instant::now();
-                let mut commands = Vec::new();
-                for event in update.events {
-                    debug!("event: {event:?}");
-                    commands.extend(core.handle(now, event));
+                Some(Message::Reset) => {
+                    graph.clear();
+                    tracker.reset();
+                    continue;
                 }
-                if update.dac_returned {
-                    info!("DAC is back");
-                    commands.push(Command::Route(core.routed()));
+                Some(Message::Batch(batch)) => graph.apply(&batch),
+            },
+            Some(paused) = mpris_rx.recv() => {
+                tracker.set_paused(Source::Airplay, paused);
+                if !tracker.started() {
+                    continue;
                 }
-                for command in commands {
-                    execute(cfg, &graph, command).await;
-                }
-                let state = api::State {
-                    version: VERSION,
-                    active: core.active(),
-                    route: core.routed(),
-                    dac: graph.dac(&cfg.audio.dac).map(|s| s.name),
-                    playing: core.playing(),
-                };
-                state_tx.send_if_modified(|old| {
-                    let changed = *old != state;
-                    if changed {
-                        *old = state;
-                    }
-                    changed
-                });
             }
         }
+        let update = tracker.update(&graph, &cfg.audio.dac, &enabled);
+        for w in &update.warnings {
+            warn!("{w}");
+        }
+        let now = Instant::now();
+        let mut commands = Vec::new();
+        for event in update.events {
+            debug!("event: {event:?}");
+            commands.extend(core.handle(now, event));
+        }
+        if update.dac_returned {
+            info!("DAC is back");
+            commands.push(Command::Route(core.routed()));
+        }
+        for command in commands {
+            execute(cfg, &graph, command).await;
+        }
+        let state = api::State {
+            version: VERSION,
+            active: core.active(),
+            route: core.routed(),
+            dac: graph.dac(&cfg.audio.dac).map(|s| s.name),
+            playing: core.playing(),
+        };
+        state_tx.send_if_modified(|old| {
+            let changed = *old != state;
+            if changed {
+                *old = state;
+            }
+            changed
+        });
     }
 }
 
