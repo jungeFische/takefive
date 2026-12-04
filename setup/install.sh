@@ -206,10 +206,18 @@ if ! id takefive >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G audio takefive
   changed "user takefive"
 fi
-if ! id -nG takefive | tr ' ' '\n' | grep -qx audio; then
-  usermod -aG audio takefive
-  changed "takefive in group audio"
-fi
+# Group pipewire: Debian's /etc/security/limits.d/25-pw-rlimits.conf grants
+# it realtime priority (rtprio 95). Without a login session rtkit refuses, so
+# PipeWire and pibuz's output thread would run at normal priority and drop
+# out under load (T2.3.4). pam_limits applies it when the user manager
+# starts, so a change needs a reboot (or a restart of user@<uid>).
+for group in audio pipewire; do
+  if ! id -nG takefive | tr ' ' '\n' | grep -qx "$group"; then
+    usermod -aG "$group" takefive
+    changed "takefive in group $group"
+    reboot_needed=1
+  fi
+done
 if [ ! -e /var/lib/systemd/linger/takefive ]; then
   loginctl enable-linger takefive
   changed "linger for takefive"

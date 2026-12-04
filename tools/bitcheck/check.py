@@ -11,7 +11,8 @@ and exits with 1 if any fails. What it checks:
 - the DAC (first USB sink, else the first ALSA sink): profile "Pro Audio" for
   USB, no dither, volumes at 1.0
 - every playback stream at volume 1.0, Soloist's stream locked
-- PipeWire runs for this user only
+- PipeWire runs for this user only, its data loop (and pibuz's output
+  thread) with realtime priority
 - the DAC's mixer at 0 dB (USB cards)
 """
 
@@ -104,6 +105,18 @@ for o in nodes:
     if name(o) == "spotify":
         locked = o["info"]["props"].get("channelmix.lock-volumes")
         check(locked in (True, "true"), "Soloist's stream volume locked")
+
+# Realtime priority for the audio threads (T2.3.4): PipeWire's data loop,
+# and pibuz's output thread if pibuz runs.
+for prog, thread in (("pipewire", "data-loop"), ("pibuz", "cpal_alsa_out")):
+    pid = run("pgrep", "-u", str(os.getuid()), "-x", prog).split()
+    if not pid:
+        continue
+    threads = run("ps", "-T", "-o", "cls=,rtprio=,comm=", "-p", pid[0]).splitlines()
+    found = [t.split() for t in threads if thread in t]
+    if found:
+        check(all(t[0] in ("FF", "RR") for t in found), f"{prog} {thread} with realtime priority",
+              " ".join(f"{t[0]}/{t[1]}" for t in found))
 
 me = pwd.getpwuid(os.getuid()).pw_name
 owners = set(run("ps", "-C", "pipewire", "-o", "user=").split())
