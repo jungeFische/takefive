@@ -6,14 +6,19 @@
 //! - Soloist: `{"type":"command","command":"pause"}` on its WebSocket API
 //!   (loopback only). `pause` keeps the device selected in the app;
 //!   `deactivate` would leave a stuck track on the phone (R4).
-//! - AirPlay follows with S5.3.
+//! - AirPlay: `Pause` over MPRIS on the session bus, through `busctl` like
+//!   PipeWire through `pw-metadata`. shairport-sync passes it on to the
+//!   sender. `RemoteControl.Available` is not checked: it says `false` even
+//!   when the control works (R3).
 
+use std::process::Stdio;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use log::{debug, info, warn};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::process::Command;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -29,7 +34,20 @@ pub async fn pause(cfg: &Config, source: Source) {
     let result = match source {
         Source::Pibuz => http_post(&cfg.sources.pibuz.api, "/api/playback/pause").await,
         Source::Soloist => ws_command(&cfg.sources.soloist.ws, "pause").await,
-        other => Err(format!("no module for {other:?} yet")),
+        Source::Airplay => {
+            run(
+                "busctl",
+                &[
+                    "--user",
+                    "call",
+                    "org.mpris.MediaPlayer2.ShairportSync",
+                    "/org/mpris/MediaPlayer2",
+                    "org.mpris.MediaPlayer2.Player",
+                    "Pause",
+                ],
+            )
+            .await
+        }
     };
     match result {
         Ok(()) => info!("paused {source:?}"),
@@ -109,6 +127,24 @@ pub async fn ws_command(url: &str, command: &str) -> Result<(), String> {
     timeout(TIMEOUT, exchange)
         .await
         .map_err(|_| format!("{url}: no answer within {TIMEOUT:?}"))?
+}
+
+/// Runs a command with the usual time limit. Errors carry its stderr.
+pub async fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    let output = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let output = timeout(TIMEOUT, output)
+        .await
+        .map_err(|_| format!("{program}: no answer within {TIMEOUT:?}"))?
+        .map_err(|e| format!("cannot run {program}: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(format!("{program}: {} {}", output.status, stderr.trim()))
 }
 
 #[cfg(test)]
@@ -208,6 +244,16 @@ mod tests {
         assert!(e.contains("not logged in"), "{e}");
         // Nothing listens on port 1.
         assert!(ws_command("ws://127.0.0.1:1", "pause").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn run_reports_status_and_stderr() {
+        run("true", &[]).await.unwrap();
+        let e = run("sh", &["-c", "echo no such service >&2; exit 1"])
+            .await
+            .unwrap_err();
+        assert!(e.contains("no such service"), "{e}");
+        assert!(run("/nonexistent/busctl", &[]).await.is_err());
     }
 
     #[tokio::test]
