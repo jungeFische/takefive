@@ -6,4 +6,5 @@
 pub mod config;
 pub mod graph;
 pub mod pipewire;
+pub mod sources;
 pub mod state;

@@ -180,9 +180,7 @@ async fn execute(cfg: &Config, graph: &Graph, command: Command) {
             let dac = graph.dac(&cfg.audio.dac).map(|s| s.name);
             pipewire::apply_route(graph, route, dac.as_deref(), &cfg.audio.park).await;
         }
-        // The source modules that pause pibuz, Soloist and AirPlay come with
-        // S4.5 and S5.x.
-        Command::Pause(source) => info!("pause {source:?}: no source module yet"),
+        Command::Pause(source) => takefive::sources::pause(cfg, source).await,
     }
 }
 
