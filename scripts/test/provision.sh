@@ -5,7 +5,7 @@
 # - the programs from build/out in /usr/local/bin, pibuz, Soloist,
 #   shairport-sync and the takefive core as user services, nqptp as system
 #   service, the Soloist API key
-# - the test tools from tools/bitcheck (bitcheck, probe, tf-route)
+# - the test tools from tools/bitcheck (bitcheck, probe, tf-route, tf-check)
 # What is not test-only moves into install.sh and deploy.sh with S3.2 to S3.4.
 #
 #   scripts/test/provision.sh [user@host]   (default: $USER@takefive-dev.local)
@@ -32,6 +32,7 @@ if grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then PI=1; else P
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
+install -m755 /tmp/takefive/tools/bitcheck/check.py /usr/local/bin/tf-check
 
 if [ "\$PI" = 0 ]; then
   # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
