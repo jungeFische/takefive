@@ -9,7 +9,7 @@ fehlenden zweiten Pi 4.
 | --- | --- |
 | Wirt | MacBook mit M1 Pro, UTM 5.0.9, QEMU mit Hypervisor (arm64 ohne Emulation) |
 | System | Debian 13.8 „trixie“, Cloud-Image `debian-13-generic-arm64.qcow2` (normaler Kernel mit Sound-Modulen), Kernel 6.12 |
-| Hardware | 4 Kerne, 4 GB, 20 GB Platte, keine Anzeige, serielle Konsole auf `127.0.0.1:4555` |
+| Hardware | 4 Kerne, 4 GB, 20 GB Platte, keine Anzeige, serielle Konsole auf `127.0.0.1:4555` (eine zweite VM braucht einen anderen Port: `VM_SERIAL_PORT`) |
 | Netz | Bridged an `en0` (WLAN), Adresse per DHCP, Name `takefive-dev.local` über avahi |
 | Zugang | `ssh -i ~/.ssh/id_ed25519 admin@takefive-dev.local`, `sudo` ohne Passwort |
 | Audio | PipeWire 1.4.2, WirePlumber 0.5.8, Benutzer `takefive` mit linger, `snd-aloop` als DAC-Ersatz |
@@ -85,3 +85,17 @@ Wiederherstellung gespeicherter Lautstärken).
 - shairport-sync läuft laut seiner Doku in VMs nicht immer gut (R3).
 - `query ip` von UTM erreicht den Gast-Agenten in dieser Konfiguration nicht.
   Die Adresse kommt über mDNS.
+
+## Zweite, frische VM
+
+Für Abnahmen von Null an (S3.5) gibt es eine zweite VM neben `takefive-dev`:
+
+```
+VM_NAME=takefive-fresh VM_DIR=~/VMs/takefive-fresh VM_SERIAL_PORT=4556 scripts/vm/create.sh
+scripts/test/provision.sh admin@takefive-fresh.local
+```
+
+Das Abbild aus `~/VMs/takefive-dev` lässt sich vorher hineinkopieren, das
+Skript prüft es gegen die Prüfsummen von Debian und lädt es nur neu, wenn es
+nicht passt.
+

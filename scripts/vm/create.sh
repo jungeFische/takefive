@@ -7,7 +7,8 @@
 #
 # Environment: VM_NAME (takefive-dev), VM_DIR (~/VMs/takefive-dev),
 # VM_USER (your Mac user name), VM_KEY (~/.ssh/id_ed25519.pub),
-# VM_IFACE (the interface of the default route), VM_DISK_MB (20480).
+# VM_IFACE (the interface of the default route), VM_DISK_MB (20480),
+# VM_SERIAL_PORT (4555; a second VM needs another one).
 # The VM gets a bridged network so phones and apps find it via mDNS.
 set -euo pipefail
 
@@ -17,6 +18,7 @@ USER_NAME="${VM_USER:-$USER}"
 KEY="${VM_KEY:-$HOME/.ssh/id_ed25519.pub}"
 IFACE="${VM_IFACE:-$(route -n get default | awk '/interface:/ {print $2}')}"
 DISK_MB="${VM_DISK_MB:-20480}"
+SERIAL="${VM_SERIAL_PORT:-4555}"
 BASE=https://cloud.debian.org/images/cloud/trixie/latest
 IMAGE=debian-13-generic-arm64.qcow2
 
@@ -65,7 +67,7 @@ hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o seed.iso "
 # - Some configuration properties ("serial ports", "drives") collide with
 #   class names inside record literals, so they are set by their raw codes and
 #   merged into the existing configuration.
-# - The cloud image has no display; a serial console on 127.0.0.1:4555 shows
+# - The cloud image has no display; a serial console on 127.0.0.1:$SERIAL shows
 #   the boot and the login prompt instead.
 osascript <<EOF
 tell application "UTM"
@@ -75,7 +77,7 @@ tell application "UTM"
   set config to configuration of vm
   set d1 to {guest size:$DISK_MB} & (item 1 of drives of config)
   set d2 to item 2 of drives of config
-  set config to {«class DrVs»:{d1, d2}, «class SrPt»:{{interface:tcp, port:4555, index:0}}} & config
+  set config to {«class DrVs»:{d1, d2}, «class SrPt»:{{interface:tcp, port:$SERIAL, index:0}}} & config
   update configuration of vm with config
   start vm
 end tell
@@ -92,5 +94,5 @@ for _ in $(seq 1 60); do
   fi
   sleep 5
 done
-echo "no address after 5 minutes; check the console: nc 127.0.0.1 4555" >&2
+echo "no address after 5 minutes; check the console: nc 127.0.0.1 $SERIAL" >&2
 exit 1
