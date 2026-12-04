@@ -15,8 +15,10 @@
 //!
 //! Requests that change something will only be accepted as POST.
 
+use std::collections::HashSet;
 use std::convert::Infallible;
 use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::{Request, State as Shared};
@@ -26,7 +28,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::get;
 use futures_util::stream::{self, Stream};
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -52,6 +54,35 @@ pub struct State {
 struct Ctx {
     state: watch::Receiver<State>,
     hostname: String,
+    reported: Arc<Reported>,
+}
+
+impl Ctx {
+    fn new(state: watch::Receiver<State>, hostname: String) -> Self {
+        Ctx {
+            state,
+            hostname,
+            reported: Arc::default(),
+        }
+    }
+}
+
+/// At most this many rejected Host/Origin pairs are remembered; beyond that
+/// every rejection is logged at debug level only.
+const REPORTED_MAX: usize = 32;
+
+/// Rejections already reported as a warning, by Host and Origin. A page in
+/// some browser that keeps polling (an old Volumio tab asking for
+/// `/socket.io/`) would otherwise fill the journal.
+#[derive(Default)]
+struct Reported(Mutex<HashSet<(Option<String>, Option<String>)>>);
+
+impl Reported {
+    /// True the first time a pair is seen, while there is room.
+    fn first(&self, host: Option<&str>, origin: Option<&str>) -> bool {
+        let mut seen = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        seen.len() < REPORTED_MAX && seen.insert((host.map(Into::into), origin.map(Into::into)))
+    }
 }
 
 /// Serves the interface on `listen` until the program ends. A failed bind is
@@ -65,7 +96,7 @@ pub async fn serve(listen: String, hostname: String, state: watch::Receiver<Stat
         }
     };
     info!("local interface on {listen}");
-    if let Err(e) = axum::serve(listener, router(Ctx { state, hostname })).await {
+    if let Err(e) = axum::serve(listener, router(Ctx::new(state, hostname))).await {
         error!("local interface: {e}");
     }
 }
@@ -105,11 +136,16 @@ async fn guard(Shared(ctx): Shared<Ctx>, request: Request, next: Next) -> Respon
     if allowed(host, origin, &ctx.hostname) {
         return next.run(request).await;
     }
-    warn!(
-        "local interface: rejected {} {} (Host {host:?}, Origin {origin:?})",
+    let what = format!(
+        "rejected {} {} (Host {host:?}, Origin {origin:?})",
         request.method(),
         request.uri().path()
     );
+    if ctx.reported.first(host, origin) {
+        warn!("local interface: {what}; more from this Host and Origin at debug level");
+    } else {
+        debug!("local interface: {what}");
+    }
     (StatusCode::FORBIDDEN, "forbidden\n").into_response()
 }
 
@@ -216,6 +252,22 @@ mod tests {
         assert!(!allowed(ip, Some("http://192.168.1.21"), HOST));
     }
 
+    #[test]
+    fn rejections_are_reported_once_per_pair() {
+        let r = Reported::default();
+        let evil = Some("http://evil.example");
+        assert!(r.first(Some("10.0.0.1"), evil));
+        assert!(!r.first(Some("10.0.0.1"), evil));
+        assert!(r.first(Some("10.0.0.1"), None));
+        assert!(r.first(Some("evil.example"), None));
+        // A flood of different names stays bounded.
+        for i in 0..100 {
+            r.first(Some(&format!("n{i}.example")), None);
+        }
+        assert_eq!(r.0.lock().unwrap().len(), REPORTED_MAX);
+        assert!(!r.first(Some("one-more.example"), None));
+    }
+
     /// One raw HTTP/1.1 request against a running server.
     async fn request(addr: &str, head: &str) -> String {
         let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
@@ -238,10 +290,7 @@ mod tests {
         let (_tx, rx) = watch::channel(state);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx {
-            state: rx,
-            hostname: HOST.into(),
-        };
+        let ctx = Ctx::new(rx, HOST.into());
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let ok = request(&addr, "GET /api/state HTTP/1.1\r\nHost: takefive.local\r\n").await;
@@ -272,10 +321,7 @@ mod tests {
         let (tx, rx) = watch::channel(State::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx {
-            state: rx,
-            hostname: HOST.into(),
-        };
+        let ctx = Ctx::new(rx, HOST.into());
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
