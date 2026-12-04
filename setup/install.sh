@@ -107,6 +107,7 @@ put() { # source destination mode
       /etc/systemd/user/*.service) restart_user[$(basename "$2")]=1 ;;
       /etc/shairport-sync.conf) restart_user[shairport-sync.service]=1 ;;
       /etc/takefive/*) restart_user[takefive.service]=1 ;;
+      /etc/avahi/*) restart_system[avahi-daemon.service]=1 ;;
     esac
   fi
 }
