@@ -68,10 +68,21 @@ T busctl --user get-property org.mpris.MediaPlayer2.ShairportSync \
   /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player Metadata
 ```
 
+## Auf dem Pi (S2.2, 4.12.2026)
+
+- **Apple Music vom iPhone** beginnt mit einer kurzen „Realtime“-Sitzung
+  (ALAC 44,1 kHz/16 Bit) und wechselt nach etwa 7 s auf „Buffered“ mit **AAC
+  48 kHz**. Danach bleibt es bei AAC, also verlustbehaftet. Der Kern folgt
+  dem Wechsel (neue Rate, neu geroutet).
+- **Taktanpassung am echten DAC:** „All Sync PPM“ anfangs 1805, nach wenigen
+  Sekunden 41,7 und dann 0. Am Takt des 778X muss shairport-sync praktisch
+  nichts angleichen.
+- Folge für die Hänger in der VM (S5.3, T5.3.5): Der dortige Wechsel *von* 48
+  kHz *auf* 44,1 kHz S16 war keine verlustfreie Stufe von Apple Music,
+  sondern vermutlich eine neue Realtime-Sitzung einer anderen App auf dem
+  iPhone (wohl der Qobuz-App), die das AirPlay-Ziel übernahm und pausiert
+  stehen blieb.
+
 ## Offen
 
 - Vom Mac wurde nicht getestet.
-- Welche App auf dem iPhone „Realtime“ mit ALAC sendet und wann „Buffered“ mit
-  AAC kommt, ist nicht sicher geklärt. Sicher ist: Läuft es über das Apple TV,
-  kommt AAC. Das bestimmt, ob Apple Music verlustfrei ankommt. Für Qobuz ist
-  ohnehin pibuz der Weg.

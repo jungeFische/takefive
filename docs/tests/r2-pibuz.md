@@ -73,8 +73,21 @@ dort der Nachweis.
 - **Netz:** Die Steuer-API hört nur auf `127.0.0.1:8182`. Der Kopplungs-Port
   `8183` ist im LAN offen, darüber findet die Qobuz-App das Gerät.
 
-## Offen für den Pi (S2.2)
+## Auf dem Pi (S2.2, 4.12.2026)
 
-- `hw_params` am echten DAC bei 44,1/96/192 kHz.
-- Aussetzer bei 192 kHz unter Last (`pw-top`, Journal).
-- Lücke beim Ratenwechsel zwischen zwei Titeln verschiedener Rate.
+Test-Karte in t1000, Kern routet, DAC Mission 778X.
+
+| Titel | `hw_params` am DAC | Lautstärken | `pw-top` über 1 min | Last |
+| --- | --- | --- | --- | --- |
+| 16 Bit/44,1 kHz | `S32_LE`, 44100, Periode 512 | alle 1,0, Regler 127 | ERR 0 | kaum messbar |
+| 24 Bit/96 kHz | `S32_LE`, 96000, Periode 1024 | alle 1,0 | ERR 0 | 97–98 % frei |
+| 24 Bit/192 kHz | `S32_LE`, 192000, Periode 2048 | alle 1,0 | ERR 0, Durchlauf etwa 0,33 ms | 96–97 % frei, 52 °C |
+
+- **Keine Aussetzer**, auch bei 192 kHz nicht. pibuz belegt etwa 280 MB
+  Speicher (Cache), der Pi hat genug.
+- **Lücke beim Ratenwechsel:** zwischen zwei Titeln verschiedener Rate kurz
+  hörbar. pibuz baut seinen Stream mit der neuen Rate neu auf, der Kern hat
+  etwa 0,7 s lang nichts zu routen. Kein Knacken.
+- **192 kHz nur, wenn der Titel es hat:** pibuz fragt zuerst „UltraHiRes“
+  (`format_id` 27) an. Liegt der Titel nur in 96 kHz vor, meldet Qobuz
+  „restrictions“, und pibuz nimmt 96 kHz. Das ist richtig so.

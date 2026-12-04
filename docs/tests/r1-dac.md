@@ -57,7 +57,29 @@ Der DAC ist im Verstärker Mission 778X eingebaut. Geregelt wird im Alltag am
 Verstärker, nicht in den Apps. Deshalb läuft der DAC fest auf 0 dB, und der
 Kern regelt keine Lautstärke (README, Abschnitt „Lautstärke“, 3.12.2026).
 
-## Offen
+## Teil 2 auf dem Pi (S2.2, 4.12.2026)
 
-- Was lösen die HID-Tasten aus, und ändert ein eigener Regler am Gerät den
-  ALSA-Wert? Prüfen im Testblock S2.2 mit `evtest`.
+Test-Karte mit Raspberry Pi OS Lite Trixie (Kernel 6.18), eingerichtet mit
+`scripts/test/provision.sh`.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Frisches System, ohne PipeWire, ohne gespeicherten Zustand | beide Elemente 127 (0 dB) |
+| Von Hand auf 100 gesetzt, PipeWire und WirePlumber neu gestartet, mit Pro-Audio-Regel | bleibt 100 |
+| dasselbe ohne Pro-Audio-Regel (Profil „Analog Stereo“, Sink-Lautstärke 1,0) | bleibt 100. WirePlumber gleicht den Hardware-Regler nicht an |
+| 100 gespeichert (`alsactl store`), 127 eingestellt, Verstärker aus und an | **100**: Der Wert kommt aus `/var/lib/alsa/asound.state` (udev-Regel `90-alsa-restore.rules`), der DAC merkt sich nichts selbst |
+| Raspberry Pi OS speichert den Zustand | beim Herunterfahren (`alsa-restore.service`) |
+| Fernbedienung: Lauter, Leiser, Stumm (Play/Pause, Weiter, Zurück hat sie nicht) | **kein Ereignis** über USB-HID (`evtest`), der ALSA-Regler bleibt unverändert. Die Fernbedienung wirkt nur im Verstärker |
+
+**Folgen:**
+
+- PipeWire fasst den Regler nicht an. Er steht, wo er zuletzt stand, und
+  niemand korrigiert ihn.
+- Der Pegel hängt am gespeicherten Zustand, und der wird bei jedem
+  Herunterfahren mit dem aktuellen Wert überschrieben. Ein einmal verstellter
+  Regler bleibt also verstellt. Das Grundsystem muss 0 dB festlegen, zum
+  Beispiel mit einer udev-Regel, die beim Anmelden des DAC alle
+  `Playback Volume` auf das Maximum setzt, oder mit einem festen
+  `asound.state` ohne Speichern beim Herunterfahren. Entscheidung in S2.3.
+- Die HID-Schnittstelle des DAC bleibt stumm. „Fernbedienung des Verstärkers
+  steuert die Wiedergabe“ entfällt.

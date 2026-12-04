@@ -1,7 +1,9 @@
 # R4: Soloist und seine Lautstärke
 
 S1.3, in der Test-VM ([vm.md](vm.md)) am 3.12.2026, mit Soloist 2.0.0.1
-(Build vom 3.12.2026, arm64). Der Teil auf dem Pi folgt im Testblock S2.2.
+(Build vom 3.12.2026, arm64). Auf dem Pi (S2.2, 4.12.2026): Soloist läuft
+(Build vom 4.12.2026, vom Update-Skript geladen), und mit `soloist ctl volume
+50` bleiben Stream und Sink auf 1,0. Die Sperre wirkt auch dort.
 
 ## Urteil
 
