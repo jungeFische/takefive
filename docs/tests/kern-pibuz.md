@@ -39,7 +39,12 @@ Der Kern hält das für Wiedergabe und routet Qobuz zum DAC. Spielt in dem
 Moment eine andere Quelle, pausiert er sie. Wer in der Qobuz-App das Gerät
 wählt, will es zwar meist auch nutzen. Falls die App das Gerät aber schon beim
 Öffnen von selbst aktiviert, würde jedes Öffnen eine laufende Quelle
-anhalten. Das ist offen (Task T4.7.2).
+anhalten.
+
+Gegenprobe: Spotify spielt, die Qobuz-App auf dem iPhone wird ganz geschlossen
+und wieder geöffnet, ohne ein Gerät zu wählen. Spotify läuft weiter, pibuz
+bekommt keinen Befehl und öffnet keinen Stream. **Entscheidung (4.12.2026):
+hinnehmen.**
 
 Da pibuz in dieser Zeit selbst kurz „spielt“ meldet, wäre eine Abfrage seiner
 API kein sicherer Filter.
