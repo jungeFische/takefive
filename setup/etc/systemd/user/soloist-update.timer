@@ -1,0 +1,11 @@
+# Daily check for a new Soloist build; builds expire after 90 days.
+[Unit]
+Description=Daily Soloist update check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

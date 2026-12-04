@@ -1,0 +1,70 @@
+#!/bin/bash
+# Keeps Soloist current. Every Soloist build expires 90 days after it was
+# built (exit code 10), and Spotify does not allow redistributing it, so the
+# device fetches it from Spotify's download host itself.
+#
+#   soloist-update [--force]
+#
+# One HEAD request compares Last-Modified and ETag with build.info. Only when
+# they differ (or with --force) the archive is downloaded, the binary checked
+# (ELF, size) and swapped atomically. Soloist is then restarted, but only
+# while Spotify does not play on the device (the core's /api/state); a
+# running process keeps its old binary until then. If Soloist is not running
+# at all (for example after exit 10), it is started.
+#
+# Runs as the user "takefive", from soloist-update.timer (daily) and as
+# OnFailure= of soloist.service.
+set -euo pipefail
+
+DIR="${SOLOIST_DIR:-/opt/soloist}"
+STATE_URL="${TAKEFIVE_STATE_URL:-http://127.0.0.1/api/state}"
+case "$(uname -m)" in
+  aarch64) arch=arm64 ;;
+  x86_64) arch=x86_64 ;;
+  armv7l) arch=arm32 ;;
+  *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
+esac
+URL="https://soloist-builds.spotifycdn.com/soloist_release_${arch}.tar.gz"
+force=0
+[ "${1:-}" = --force ] && force=1
+
+# Last-Modified and ETag from a header dump, names in lower case.
+build_info() {
+  tr -d '\r' <"$1" | grep -i -E '^(last-modified|etag):' | sed -E 's/^([^:]*)/\L\1/' | sort
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+curl -fsS --max-time 60 -o /dev/null -D "$tmp/head" -I "$URL"
+installed=0
+if [ "$force" = 1 ] || [ ! -x "$DIR/soloist" ] \
+  || [ "$(build_info "$tmp/head")" != "$(cat "$DIR/build.info" 2>/dev/null)" ]; then
+  curl -fsS --max-time 900 -D "$tmp/get" -o "$tmp/soloist.tar.gz" "$URL"
+  tar -xzf "$tmp/soloist.tar.gz" -C "$tmp" soloist
+  if [ "$(head -c 4 "$tmp/soloist" | od -An -tx1 | tr -d ' \n')" != 7f454c46 ] \
+    || [ "$(stat -c %s "$tmp/soloist")" -lt 1048576 ]; then
+    echo "downloaded file is not a Soloist binary" >&2
+    exit 1
+  fi
+  # Same file system, so the rename swaps the binary in one step.
+  install -m 755 "$tmp/soloist" "$DIR/soloist.new"
+  mv -f "$DIR/soloist.new" "$DIR/soloist"
+  build_info "$tmp/get" >"$DIR/build.info"
+  echo "installed Soloist build of $(grep '^last-modified' "$DIR/build.info" | cut -d' ' -f2-)"
+  installed=1
+else
+  echo "Soloist is current"
+fi
+
+if ! systemctl --user is-active -q soloist; then
+  systemctl --user reset-failed soloist 2>/dev/null || true
+  systemctl --user restart soloist
+  echo "started Soloist"
+elif [ "$installed" = 1 ]; then
+  while curl -fsS --max-time 5 "$STATE_URL" 2>/dev/null | grep -q '"playing":\[[^]]*"soloist"'; do
+    sleep 30
+  done
+  systemctl --user restart soloist
+  echo "restarted Soloist with the new build"
+fi

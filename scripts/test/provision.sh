@@ -24,7 +24,7 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
 
 # Configuration and test tools travel as one tar stream into /tmp/takefive.
-COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup/etc tools/bitcheck \
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup/etc setup/lib tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
 
 "${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
@@ -41,6 +41,7 @@ cp -r /tmp/takefive/setup/etc/. /etc/
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
+install -D -m755 /tmp/takefive/setup/lib/soloist-update /usr/local/lib/takefive/soloist-update
 # Port 80 for the core's local interface without extra capabilities.
 sysctl -q -p /etc/sysctl.d/60-takefive.conf
 
@@ -120,33 +121,17 @@ T pibuz settings set audio.backend pipewire >/dev/null
 T pibuz settings set qconnect.volume_mode external >/dev/null
 T pibuz settings set audio.skip_sink_switch true >/dev/null
 T pibuz settings set qconnect.device_name "$(hostname)" >/dev/null
-# Soloist: Spotify's binary build, the API key stored by Soloist itself (not
-# on the command line), full volume at start, WebSocket on loopback.
-if [ ! -x /opt/soloist/soloist ]; then
-  curl -fsSL -o /tmp/soloist.tar.gz https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz
-  sudo mkdir -p /opt/soloist && sudo tar -C /opt/soloist -xzf /tmp/soloist.tar.gz
-fi
-T tee "$home/.config/systemd/user/soloist.service" >/dev/null <<'UNIT'
-[Unit]
-Description=Spotify Soloist (Spotify Connect receiver)
-After=pipewire.service wireplumber.service pipewire-pulse.service
-
-[Service]
-# The API key is stored in the data dir (soloist setup-api-key), not on the
-# command line. -i 100: start at full volume; the amplifier sets the level.
-ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100
-UMask=0077
-Restart=on-failure
-RestartSec=5
-# 10 = build expired; a restart does not help, a new build is needed.
-RestartPreventExitStatus=10
-
-[Install]
-WantedBy=default.target
-UNIT
-
+# Soloist: Spotify's binary build, fetched and kept current by
+# soloist-update (daily timer, and OnFailure= on exit 10). /opt/soloist
+# belongs to takefive, so the update can swap the binary. The unit
+# (setup/etc) stores the API key in the data dir, not on the command line.
+sudo install -d -o takefive -g takefive /opt/soloist
+sudo chown -R takefive:takefive /opt/soloist
+T rm -f "$home/.config/systemd/user/soloist.service" # unit of earlier versions
 T systemctl --user daemon-reload
+T /usr/local/lib/takefive/soloist-update
 T systemctl --user enable -q pibuz soloist shairport-sync takefive
+T systemctl --user enable -q --now soloist-update.timer
 T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive
 
 sleep 3

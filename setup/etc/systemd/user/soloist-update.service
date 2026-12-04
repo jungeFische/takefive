@@ -1,0 +1,15 @@
+# Fetches a new Soloist build when there is one (see the script).
+[Unit]
+Description=Update Soloist
+# Without network or with a wrong clock (no RTC on the Pi) the check fails;
+# it is retried, but not endlessly.
+StartLimitIntervalSec=6h
+StartLimitBurst=8
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/takefive/soloist-update
+# The script may wait until Spotify stops playing before it restarts Soloist.
+TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=10min

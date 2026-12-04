@@ -1,0 +1,19 @@
+# Spotify Connect receiver (Soloist) as a user service of "takefive".
+[Unit]
+Description=Spotify Soloist (Spotify Connect receiver)
+After=pipewire.service wireplumber.service pipewire-pulse.service
+# 10 = build expired: fetch a new one, which also starts Soloist again.
+OnFailure=soloist-update.service
+
+[Service]
+# The API key is stored in the data dir (soloist setup-api-key), not on the
+# command line. -i 100: start at full volume; the amplifier sets the level.
+ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100
+UMask=0077
+Restart=on-failure
+RestartSec=5
+# A restart does not help an expired build; OnFailure= takes over.
+RestartPreventExitStatus=10
+
+[Install]
+WantedBy=default.target
