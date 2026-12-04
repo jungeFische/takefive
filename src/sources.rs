@@ -3,14 +3,19 @@
 //! only act on their source.
 //!
 //! - pibuz: `POST /api/playback/pause` on its control API (loopback only).
-//! - Soloist and AirPlay follow with S5.1 and S5.3.
+//! - Soloist: `{"type":"command","command":"pause"}` on its WebSocket API
+//!   (loopback only). `pause` keeps the device selected in the app;
+//!   `deactivate` would leave a stuck track on the phone (R4).
+//! - AirPlay follows with S5.3.
 
 use std::time::Duration;
 
-use log::{info, warn};
+use futures_util::{SinkExt, StreamExt};
+use log::{debug, info, warn};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::config::Config;
 use crate::state::Source;
@@ -23,6 +28,7 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 pub async fn pause(cfg: &Config, source: Source) {
     let result = match source {
         Source::Pibuz => http_post(&cfg.sources.pibuz.api, "/api/playback/pause").await,
+        Source::Soloist => ws_command(&cfg.sources.soloist.ws, "pause").await,
         other => Err(format!("no module for {other:?} yet")),
     };
     match result {
@@ -65,6 +71,44 @@ pub async fn http_post(base: &str, path: &str) -> Result<(), String> {
         Some(code) if code.starts_with('2') => Ok(()),
         _ => Err(format!("POST {path}: {status_line}")),
     }
+}
+
+/// Sends one command over a fresh WebSocket connection and waits for
+/// Soloist's `command_result` (or `error`). Other events that arrive in
+/// between are skipped.
+pub async fn ws_command(url: &str, command: &str) -> Result<(), String> {
+    let exchange = async {
+        let (mut ws, _) = tokio_tungstenite::connect_async(url)
+            .await
+            .map_err(|e| e.to_string())?;
+        let request = serde_json::json!({"type": "command", "command": command});
+        ws.send(Message::text(request.to_string()))
+            .await
+            .map_err(|e| e.to_string())?;
+        while let Some(message) = ws.next().await {
+            let Message::Text(text) = message.map_err(|e| e.to_string())? else {
+                continue;
+            };
+            let Ok(event) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            debug!("{url}: {} event", event["type"]);
+            match event["type"].as_str() {
+                Some("command_result") => {
+                    let _ = ws.close(None).await;
+                    return Ok(());
+                }
+                Some("error") => {
+                    return Err(format!("{command}: {}", event["message"]));
+                }
+                _ => {}
+            }
+        }
+        Err(format!("{command}: connection closed without an answer"))
+    };
+    timeout(TIMEOUT, exchange)
+        .await
+        .map_err(|_| format!("{url}: no answer within {TIMEOUT:?}"))?
 }
 
 #[cfg(test)]
@@ -114,6 +158,56 @@ mod tests {
                 .unwrap()
                 .starts_with("POST /pibuz/api/playback/pause ")
         );
+    }
+
+    /// A WebSocket server that reads one command, sends `replies` and
+    /// returns the command.
+    async fn ws_serve_once(
+        replies: &'static [&'static str],
+    ) -> (String, tokio::task::JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let handle = tokio::spawn(async move {
+            let (s, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
+            let command = loop {
+                if let Message::Text(t) = ws.next().await.unwrap().unwrap() {
+                    break t.to_string();
+                }
+            };
+            for r in replies {
+                ws.send(Message::text(*r)).await.unwrap();
+            }
+            // Keep the connection open until the client closes it.
+            while let Some(Ok(_)) = ws.next().await {}
+            command
+        });
+        (url, handle)
+    }
+
+    #[tokio::test]
+    async fn ws_command_waits_for_the_result() {
+        let (url, server) = ws_serve_once(&[
+            r#"{"type":"state","is_playing":true}"#,
+            r#"{"type":"command_result","command":"pause"}"#,
+        ])
+        .await;
+        ws_command(&url, "pause").await.unwrap();
+        let sent: serde_json::Value = serde_json::from_str(&server.await.unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            serde_json::json!({"type": "command", "command": "pause"})
+        );
+    }
+
+    #[tokio::test]
+    async fn ws_command_reports_errors() {
+        let (url, _server) =
+            ws_serve_once(&[r#"{"type":"error","message":"not logged in"}"#]).await;
+        let e = ws_command(&url, "pause").await.unwrap_err();
+        assert!(e.contains("not logged in"), "{e}");
+        // Nothing listens on port 1.
+        assert!(ws_command("ws://127.0.0.1:1", "pause").await.is_err());
     }
 
     #[tokio::test]
