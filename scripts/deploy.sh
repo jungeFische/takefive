@@ -1,0 +1,60 @@
+#!/bin/bash
+# Brings takefive onto a device (the Pi or the test VM): the programs built
+# by scripts/build.sh, the setup/ directory and the Soloist API key. On the
+# device setup/install.sh then installs what differs and restarts the
+# services whose program or configuration changed.
+#
+#   scripts/deploy.sh [user@]host
+#
+# sudo on the device may ask for the password (the Imager sets one up); the
+# SSH session gets a terminal for it when this script runs in one.
+# EXTRA_PACKAGES adds packages on top of the programs' runtime packages
+# (used by scripts/test/provision.sh for the test tools).
+#
+# What is installed: /usr/local/lib/takefive/versions on the device.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: scripts/deploy.sh [user@]host}"
+KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}"
+# Without a terminal (BatchMode) for everything but install.sh, which may
+# need one for sudo's password.
+SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
+SSH_TTY=(ssh -i "$KEY" "$HOST")
+[ -t 0 ] && SSH_TTY=(ssh -t -i "$KEY" "$HOST")
+
+# The bundle: setup/, bin/, packages, versions.
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+cp -R "$ROOT/setup" "$stage/"
+mkdir "$stage/bin"
+: >"$stage/packages"
+for dir in "$ROOT"/build/out/*/; do
+  name=$(basename "$dir")
+  [ -f "$dir/bin/$name" ] || continue
+  cp "$dir/bin/$name" "$stage/bin/"
+  cat "$dir/runtime-packages.txt" >>"$stage/packages"
+  printf '%s: %s (sha256 %s)\n' "$name" "$(head -1 "$dir/VERSION")" \
+    "$(shasum -a 256 "$dir/bin/$name" | cut -c1-12)" >>"$stage/versions"
+done
+# shellcheck disable=SC2086 # a list of package names
+printf '%s\n' ${EXTRA_PACKAGES:-} >>"$stage/packages"
+sort -u -o "$stage/packages" "$stage/packages"
+printf 'repository: %s\n' "$(git -C "$ROOT" describe --always --dirty)" >>"$stage/versions"
+
+echo "deploy to $HOST:"
+sed 's/^/  /' "$stage/versions"
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$stage" -cf - . \
+  | "${SSH[@]}" 'rm -rf /tmp/takefive-deploy && mkdir -p /tmp/takefive-deploy && tar -C /tmp/takefive-deploy -xf -'
+"${SSH_TTY[@]}" 'sudo /tmp/takefive-deploy/setup/install.sh; rc=$?; rm -rf /tmp/takefive-deploy; exit $rc'
+
+# Soloist's API key, if there is one on the Mac and none on the device yet.
+# It is piped to "soloist setup-api-key" and never shown.
+keyfile="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
+if [ -f "$keyfile" ] \
+  && "${SSH[@]}" 'test -x /opt/soloist/soloist && sudo test ! -f /home/takefive/.local/share/soloist/credentials/api_key'; then
+  sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$keyfile" \
+    | "${SSH[@]}" 'sudo -u takefive sh -c "umask 077; /opt/soloist/soloist setup-api-key"'
+  "${SSH[@]}" 'uid=$(id -u takefive); sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid systemctl --user restart soloist'
+  echo "Soloist API key stored"
+fi

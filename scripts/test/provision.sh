@@ -1,12 +1,9 @@
 #!/bin/bash
-# Set up the test VM or the Pi test card, idempotent:
-# - the base system with setup/install.sh, as on the real device (S3.1)
-# - VM: snd-aloop as stand-in DAC
-# - the programs from build/out in /usr/local/bin, pibuz, Soloist,
-#   shairport-sync and the takefive core as user services, nqptp as system
-#   service, the Soloist API key
+# Set up the test VM or the Pi test card, idempotent: scripts/deploy.sh (the
+# same as for the real device), plus what only tests need:
 # - the test tools from tools/bitcheck (bitcheck, probe, tf-route, tf-check)
-# What is not test-only moves into install.sh and deploy.sh with S3.2 to S3.4.
+#   and the packages they need
+# - VM: snd-aloop as stand-in DAC, its capture side hidden from PipeWire
 #
 #   scripts/test/provision.sh [user@host]   (default: $USER@takefive-dev.local)
 set -euo pipefail
@@ -16,35 +13,20 @@ HOST="${1:-$USER@takefive-dev.local}"
 KEY="${TEST_KEY:-$HOME/.ssh/id_ed25519}"
 SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 
-# Runtime packages of the programs built by scripts/build.sh.
-RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
+EXTRA_PACKAGES="sox python3-numpy" DEPLOY_KEY="$KEY" "$ROOT/scripts/deploy.sh" "$HOST"
 
-# Configuration and test tools travel as one tar stream into /tmp/takefive.
-COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup tools/bitcheck \
-  | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - tools/bitcheck \
+  | "${SSH[@]}" 'rm -rf /tmp/takefive-tools && mkdir -p /tmp/takefive-tools && tar -C /tmp/takefive-tools -xf -'
 
-# Programs from build/out.
-for name in nqptp shairport-sync pibuz takefive; do
-  bin="$ROOT/build/out/$name/bin/$name"
-  [ -f "$bin" ] || continue
-  # Not /tmp/$name: shairport-sync keeps a directory of that name for covers.
-  scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/takefive-bin-$name"
-  "${SSH[@]}" "sudo install -m755 /tmp/takefive-bin-$name /usr/local/bin/$name && rm /tmp/takefive-bin-$name"
-done
+"${SSH[@]}" 'sudo bash -euo pipefail -s' <<'EOF2'
+t=/tmp/takefive-tools/tools/bitcheck
+install -m755 $t/bitcheck.py /usr/local/bin/bitcheck
+install -m755 $t/probe.py /usr/local/bin/probe
+install -m755 $t/route.py /usr/local/bin/tf-route
+install -m755 $t/check.py /usr/local/bin/tf-check
+rm -rf /tmp/takefive-tools
 
-
-# The base system: setup/install.sh, the same script as for the real device.
-# Test tools need sox and numpy on top.
-"${SSH[@]}" "sudo /tmp/takefive/setup/install.sh sox python3-numpy $RUNTIME"
-
-"${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
-if grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then PI=1; else PI=0; fi
-install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
-install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
-install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
-install -m755 /tmp/takefive/tools/bitcheck/check.py /usr/local/bin/tf-check
-
-if [ "\$PI" = 0 ]; then
+if ! grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then
   # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
   # recorded from hw:Loopback,1 bit for bit. One substream keeps it simple.
   echo snd-aloop >/etc/modules-load.d/snd-aloop.conf
@@ -54,8 +36,9 @@ if [ "\$PI" = 0 ]; then
   # The capture side of the loopback is read directly with arecord, so
   # PipeWire must not open it.
   conf=/home/takefive/.config/wireplumber/wireplumber.conf.d
-  install -d -o takefive -g takefive "\$conf"
-  cat >"\$conf/50-loopback.conf" <<'CONF'
+  install -d -o takefive -g takefive "$conf"
+  rule=$(mktemp)
+  cat >"$rule" <<'CONF'
 # Test VM: the ALSA loopback stands in for the DAC. Its capture side is read
 # directly with arecord, so PipeWire must not open it.
 monitor.alsa.rules = [
@@ -65,38 +48,24 @@ monitor.alsa.rules = [
   }
 ]
 CONF
-  chown takefive:takefive "\$conf/50-loopback.conf"
+  if ! cmp -s "$rule" "$conf/50-loopback.conf"; then
+    install -o takefive -g takefive -m 644 "$rule" "$conf/50-loopback.conf"
+    uid=$(id -u takefive)
+    runuser -u takefive -- env XDG_RUNTIME_DIR=/run/user/$uid systemctl --user try-restart wireplumber
+    echo "loopback rule installed, WirePlumber restarted"
+  fi
+  rm -f "$rule"
 fi
-EOF
 
-"${SSH[@]}" 'bash -euo pipefail -s' <<'EOF'
 uid=$(id -u takefive)
-T() { sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }
-for i in $(seq 1 20); do T systemctl --user is-active -q pipewire wireplumber && break; sleep 1; done
-
-# Set up by install.sh; restarted here so that new programs take effect.
-sudo systemctl restart nqptp
-T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive
-
-sleep 3
-for s in pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive; do echo -n "$s: $(T systemctl --user is-active $s)  "; done; echo
-T wpctl status | sed -n '/^Audio/,/^Video/p' | sed -n '/Sinks:/,/Sources:/p'
-for b in nqptp shairport-sync pibuz takefive; do
-  case $b in pibuz | takefive) arg=--version ;; *) arg=-V ;; esac
-  command -v $b >/dev/null && echo "$b: $($b $arg 2>&1 | head -1)"
+T() { runuser -u takefive -- env XDG_RUNTIME_DIR=/run/user/$uid "$@"; }
+for s in pipewire wireplumber pibuz soloist shairport-sync takefive; do
+  echo -n "$s: $(T systemctl --user is-active $s)  "
 done
-EOF
-
-# Soloist's API key, if there is one on the Mac and none on the target yet.
-# It is piped to "soloist setup-api-key" and never shown.
-KEYFILE="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
-if [ -f "$KEYFILE" ] && "${SSH[@]}" 'sudo test ! -f /home/takefive/.local/share/soloist/credentials/api_key' \
-  && "${SSH[@]}" 'test -x /opt/soloist/soloist'; then
-  sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$KEYFILE" \
-    | "${SSH[@]}" 'sudo -u takefive sh -c "umask 077; /opt/soloist/soloist setup-api-key"'
-  "${SSH[@]}" 'uid=$(id -u takefive); sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid systemctl --user restart soloist'
-fi
+echo
+cat /usr/local/lib/takefive/versions
+EOF2
 
 if "${SSH[@]}" 'grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null'; then
-  echo "Pi: reboot once so that onboard and HDMI audio are off (config.txt)."
+  echo "Pi: after the first run reboot once (onboard and HDMI audio off)."
 fi

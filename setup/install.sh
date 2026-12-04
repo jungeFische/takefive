@@ -1,20 +1,23 @@
 #!/bin/bash
 # Sets up a takefive device: the base system, device operation and security
-# (README, "Grundsystem", "Gerätebetrieb", "Sicherheit"). Runs on the device
-# as root, from a copy of the repository's setup/ directory:
+# (README, "Grundsystem", "Gerätebetrieb", "Sicherheit"), the sources and the
+# core. Runs on the device as root, from the bundle scripts/deploy.sh copies
+# there, or from a copy of the repository's setup/ directory:
 #
 #   sudo setup/install.sh [extra package...]
 #
-# Extra packages are the runtime packages of the self-built programs
-# (build/out/*/runtime-packages.txt). The script is idempotent: it only
-# changes what differs and lists what it changed. A second run reports no
-# change.
+# Next to setup/, the bundle may hold bin/ (the programs from build/out),
+# packages (their runtime packages) and versions (what deploy.sh built). The
+# script is idempotent: it only changes what differs and lists what it
+# changed; a second run reports no change. At the end it restarts the
+# services whose program or configuration changed, if they run.
 #
 # Works on the Raspberry Pi (Raspberry Pi OS Lite, Trixie) and in the test VM
 # (Debian Trixie); Pi-only parts are marked.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+BUNDLE="$(dirname "$HERE")"
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 PI=0
@@ -23,6 +26,8 @@ grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null && PI=1
 changes=()
 changed() { changes+=("$1"); echo "  changed: $1"; }
 reboot_needed=0
+# Services to restart at the end: user units of takefive, system units.
+declare -A restart_user=() restart_system=()
 
 # --- Safety first: never lock the admin out --------------------------------
 # sshd will accept keys only. The user who called sudo must have one.
@@ -41,6 +46,7 @@ packages=(
   pulseaudio-utils rtkit dbus-user-session alsa-utils avahi-daemon curl
   "$@"
 )
+[ -f "$BUNDLE/packages" ] && mapfile -t -O "${#packages[@]}" packages < <(grep -v '^$' "$BUNDLE/packages")
 missing=()
 for p in "${packages[@]}"; do
   dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
@@ -49,6 +55,33 @@ if [ "${#missing[@]}" -gt 0 ]; then
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
   changed "packages: ${missing[*]}"
+fi
+
+# --- Programs from the bundle (deploy.sh) ----------------------------------
+declare -A service_of=(
+  [nqptp]=system:nqptp.service
+  [shairport-sync]=user:shairport-sync.service
+  [pibuz]=user:pibuz.service
+  [takefive]=user:takefive.service
+)
+if [ -d "$BUNDLE/bin" ]; then
+  for f in "$BUNDLE"/bin/*; do
+    name=$(basename "$f")
+    dest=/usr/local/bin/$name
+    cmp -s "$f" "$dest" && continue
+    # A new file, then rename: a running program keeps its old binary.
+    install -m 755 "$f" "$dest.new"
+    mv -f "$dest.new" "$dest"
+    changed "$dest"
+    case "${service_of[$name]:-}" in
+      system:*) restart_system[${service_of[$name]#system:}]=1 ;;
+      user:*) restart_user[${service_of[$name]#user:}]=1 ;;
+    esac
+  done
+fi
+if [ -f "$BUNDLE/versions" ] && ! cmp -s "$BUNDLE/versions" /usr/local/lib/takefive/versions; then
+  install -D -m 644 "$BUNDLE/versions" /usr/local/lib/takefive/versions
+  changed "/usr/local/lib/takefive/versions"
 fi
 
 # --- Files: setup/etc is mirrored into /etc, setup/lib into /usr/local/lib --
@@ -68,6 +101,12 @@ put() { # source destination mode
       /etc/systemd/system/*) touched[system]=1 ;;
       /etc/systemd/user/*) touched[user]=1 ;;
       /etc/pipewire/* | /etc/wireplumber/*) touched[pipewire]=1 ;;
+    esac
+    case "$2" in
+      /etc/systemd/system/*.service) restart_system[$(basename "$2")]=1 ;;
+      /etc/systemd/user/*.service) restart_user[$(basename "$2")]=1 ;;
+      /etc/shairport-sync.conf) restart_user[shairport-sync.service]=1 ;;
+      /etc/takefive/*) restart_user[takefive.service]=1 ;;
     esac
   fi
 }
@@ -101,7 +140,14 @@ if [ -n "${touched[udev]:-}" ]; then
   udevadm control --reload
 fi
 [ -n "${touched[system]:-}" ] && systemctl daemon-reload
-[ -n "${touched[pipewire]:-}" ] && echo "install.sh: PipeWire configuration changed; restart PipeWire of takefive to apply"
+# A new PipeWire configuration means a new audio stack, and the sources and
+# the core lose their streams with it: all of them start anew.
+if [ -n "${touched[pipewire]:-}" ]; then
+  for u in pipewire.service pipewire-pulse.service wireplumber.service pibuz.service \
+    soloist.service shairport-sync.service takefive.service; do
+    restart_user[$u]=1
+  done
+fi
 
 # --- File system: few writes to the SD card --------------------------------
 if ! findmnt -no OPTIONS / | tr ',' '\n' | grep -qx noatime; then
@@ -175,6 +221,8 @@ T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
 home=$(getent passwd takefive | cut -d: -f6)
 # Units of earlier versions in takefive's home would hide those in /etc.
 for old in pibuz.service pibuz.service.d soloist.service; do
+  # A link to /dev/null is a mask (off on purpose), not an old unit.
+  [ "$(readlink "$home/.config/systemd/user/$old" 2>/dev/null)" = /dev/null ] && continue
   if [ -e "$home/.config/systemd/user/$old" ]; then
     rm -rf "$home/.config/systemd/user/$old"
     changed "removed $home/.config/systemd/user/$old"
@@ -255,9 +303,13 @@ declare -A program=(
   [shairport-sync.service]=/usr/local/bin/shairport-sync
   [takefive.service]=/usr/local/bin/takefive
 )
+# A masked unit is off on purpose (for example pibuz in the test VM while the
+# Pi holds the Qobuz account) and stays as it is.
 for unit in "${!program[@]}"; do
   [ -x "${program[$unit]}" ] || continue
-  if [ "$(T systemctl --user is-enabled "$unit" 2>/dev/null)" != enabled ]; then
+  state=$(T systemctl --user is-enabled "$unit" 2>/dev/null || true)
+  [ "$state" = masked ] && continue
+  if [ "$state" != enabled ]; then
     T systemctl --user enable -q --now "$unit"
     changed "$unit enabled"
   fi
@@ -290,6 +342,16 @@ if [ "$PI" = 1 ]; then
       fi
     done < <(nmcli -t -f NAME,TYPE connection show)
   fi
+fi
+
+# --- Restart what changed --------------------------------------------------
+# try-restart: a service that does not run stays off.
+for u in "${!restart_system[@]}"; do
+  systemctl try-restart "$u" && echo "  restarted: $u"
+done
+if [ "${#restart_user[@]}" -gt 0 ]; then
+  T systemctl --user try-restart "${!restart_user[@]}"
+  echo "  restarted (if running): ${!restart_user[*]}"
 fi
 
 # --- Summary ---------------------------------------------------------------
