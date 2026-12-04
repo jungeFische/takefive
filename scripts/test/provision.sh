@@ -23,6 +23,16 @@ RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | t
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
 
+# Programs from build/out.
+for name in nqptp shairport-sync pibuz takefive; do
+  bin="$ROOT/build/out/$name/bin/$name"
+  [ -f "$bin" ] || continue
+  # Not /tmp/$name: shairport-sync keeps a directory of that name for covers.
+  scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/takefive-bin-$name"
+  "${SSH[@]}" "sudo install -m755 /tmp/takefive-bin-$name /usr/local/bin/$name && rm /tmp/takefive-bin-$name"
+done
+
+
 # The base system: setup/install.sh, the same script as for the real device.
 # Test tools need sox and numpy on top.
 "${SSH[@]}" "sudo /tmp/takefive/setup/install.sh sox python3-numpy $RUNTIME"
@@ -59,47 +69,13 @@ CONF
 fi
 EOF
 
-# Programs from build/out.
-for name in nqptp shairport-sync pibuz takefive; do
-  bin="$ROOT/build/out/$name/bin/$name"
-  [ -f "$bin" ] || continue
-  # Not /tmp/$name: shairport-sync keeps a directory of that name for covers.
-  scp -q -i "$KEY" -o BatchMode=yes "$bin" "$HOST:/tmp/takefive-bin-$name"
-  "${SSH[@]}" "sudo install -m755 /tmp/takefive-bin-$name /usr/local/bin/$name && rm /tmp/takefive-bin-$name"
-done
-
-# nqptp needs ports 319 and 320 and runs as a system service.
-"${SSH[@]}" 'sudo systemctl daemon-reload && sudo systemctl enable -q nqptp && sudo systemctl restart nqptp'
-
 "${SSH[@]}" 'bash -euo pipefail -s' <<'EOF'
 uid=$(id -u takefive)
 T() { sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "$@"; }
 for i in $(seq 1 20); do T systemctl --user is-active -q pipewire wireplumber && break; sleep 1; done
 
-# pibuz: control API on loopback only, PipeWire output, volume left to the
-# amplifier. The core owns clock.force-rate, so pibuz must not set or reset
-# it (audio.skip_sink_switch; it also leaves the default sink alone).
-home=/home/takefive
-T mkdir -p "$home/.config/pibuz" "$home/.config/systemd/user/pibuz.service.d"
-printf '[server]\nbind = "127.0.0.1"\n' | T tee "$home/.config/pibuz/pibuz.toml" >/dev/null
-T sh -c "pibuz service systemd > $home/.config/systemd/user/pibuz.service"
-printf '[Unit]\nAfter=pipewire.service wireplumber.service pipewire-pulse.service\n' \
-  | T tee "$home/.config/systemd/user/pibuz.service.d/takefive.conf" >/dev/null
-T pibuz settings set audio.backend pipewire >/dev/null
-T pibuz settings set qconnect.volume_mode external >/dev/null
-T pibuz settings set audio.skip_sink_switch true >/dev/null
-T pibuz settings set qconnect.device_name "$(hostname)" >/dev/null
-# Soloist: Spotify's binary build, fetched and kept current by
-# soloist-update (daily timer, and OnFailure= on exit 10). /opt/soloist
-# belongs to takefive, so the update can swap the binary. The unit
-# (setup/etc) stores the API key in the data dir, not on the command line.
-sudo install -d -o takefive -g takefive /opt/soloist
-sudo chown -R takefive:takefive /opt/soloist
-T rm -f "$home/.config/systemd/user/soloist.service" # unit of earlier versions
-T systemctl --user daemon-reload
-T /usr/local/lib/takefive/soloist-update
-T systemctl --user enable -q pibuz soloist shairport-sync takefive
-T systemctl --user enable -q --now soloist-update.timer
+# Set up by install.sh; restarted here so that new programs take effect.
+sudo systemctl restart nqptp
 T systemctl --user restart pipewire wireplumber pipewire-pulse pibuz soloist shairport-sync takefive
 
 sleep 3

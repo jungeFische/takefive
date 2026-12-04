@@ -1,0 +1,19 @@
+# Qobuz Connect receiver (pibuz) as a user service of "takefive". Based on
+# the unit `pibuz service systemd` writes, plus the order after PipeWire.
+# Its settings (PipeWire output, external volume, the core owns the rate)
+# and pibuz.toml (control API on loopback only) come from install.sh.
+[Unit]
+Description=pibuz (Qobuz Connect receiver)
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pibuz run
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+# Lets pibuz's writer thread ask for SCHED_FIFO (audio.writer_rt_priority).
+LimitRTPRIO=20
+
+[Install]
+WantedBy=default.target

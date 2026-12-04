@@ -101,8 +101,8 @@ async fn main() -> ExitCode {
         }
     };
     info!(
-        "takefive {VERSION}, configuration: {source}, device name \"{}\"",
-        cfg.device_name()
+        "takefive {VERSION}, configuration: {source}, host name \"{}\"",
+        config::hostname()
     );
     if args.check {
         info!("{cfg:?}");
@@ -141,7 +141,7 @@ async fn run(cfg: &Config) -> ExitCode {
     });
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
-        cfg.device_name(),
+        config::hostname(),
         state_rx,
     ));
     let (mpris_tx, mut mpris_rx) = mpsc::channel(8);

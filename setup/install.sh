@@ -172,6 +172,15 @@ uid=$(id -u takefive)
 for i in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
 T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
   DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+home=$(getent passwd takefive | cut -d: -f6)
+# Units of earlier versions in takefive's home would hide those in /etc.
+for old in pibuz.service pibuz.service.d soloist.service; do
+  if [ -e "$home/.config/systemd/user/$old" ]; then
+    rm -rf "$home/.config/systemd/user/$old"
+    changed "removed $home/.config/systemd/user/$old"
+    touched[user]=1
+  fi
+done
 [ -n "${touched[user]:-}" ] && T systemctl --user daemon-reload
 
 # --- PipeWire for takefive only --------------------------------------------
@@ -190,6 +199,67 @@ for unit in "${pw_units[@]}"; do
   if [ "$(T systemctl --user is-enabled "$unit" 2>/dev/null)" != enabled ]; then
     T systemctl --user enable -q "$unit"
     changed "$unit enabled for takefive"
+  fi
+done
+
+# --- Sources and the core (S3.3) -------------------------------------------
+# The programs come from deploy.sh (build/out), Soloist from soloist-update.
+# Each part is set up once its program is there. The device name everywhere
+# is the host name: shairport-sync ("%H"), Soloist ("-n %H") and pibuz
+# ("system").
+if [ -x /usr/local/bin/nqptp ] && ! systemctl is-enabled -q nqptp 2>/dev/null; then
+  systemctl enable -q --now nqptp
+  changed "nqptp enabled"
+fi
+
+if [ -x /usr/local/bin/pibuz ]; then
+  # The control API on loopback only; pibuz's default is every interface.
+  tmp=$(mktemp)
+  printf '# takefive: the control API on loopback only.\n[server]\nbind = "127.0.0.1"\n' >"$tmp"
+  if ! cmp -s "$tmp" "$home/.config/pibuz/pibuz.toml"; then
+    install -D -o takefive -g takefive -m 644 "$tmp" "$home/.config/pibuz/pibuz.toml"
+    changed "$home/.config/pibuz/pibuz.toml"
+  fi
+  rm -f "$tmp"
+  pibuz_set() {
+    [ "$(T pibuz settings show | awk -v k="$1" '$1 == k {print $3}')" = "$2" ] && return
+    T pibuz settings set "$1" "$2" >/dev/null
+    changed "pibuz $1 = $2"
+  }
+  pibuz_set audio.backend pipewire
+  # The core owns clock.force-rate and the default sink (R5).
+  pibuz_set audio.skip_sink_switch true
+  # The cache in memory, not on the SD card.
+  pibuz_set audio.cache_to_disk false
+  # The amplifier sets the level; the app's slider changes nothing.
+  pibuz_set qconnect.volume_mode external
+  pibuz_set qconnect.device_name system
+fi
+
+# Soloist: /opt/soloist belongs to takefive, so soloist-update can swap the
+# binary (S5.2). The first download happens here.
+if [ "$(stat -c %U /opt/soloist 2>/dev/null)" != takefive ]; then
+  install -d -o takefive -g takefive /opt/soloist
+  chown -R takefive:takefive /opt/soloist
+  changed "/opt/soloist owned by takefive"
+fi
+if [ ! -x /opt/soloist/soloist ]; then
+  T /usr/local/lib/takefive/soloist-update
+  changed "Soloist downloaded"
+fi
+
+declare -A program=(
+  [pibuz.service]=/usr/local/bin/pibuz
+  [soloist.service]=/opt/soloist/soloist
+  [soloist-update.timer]=/usr/local/lib/takefive/soloist-update
+  [shairport-sync.service]=/usr/local/bin/shairport-sync
+  [takefive.service]=/usr/local/bin/takefive
+)
+for unit in "${!program[@]}"; do
+  [ -x "${program[$unit]}" ] || continue
+  if [ "$(T systemctl --user is-enabled "$unit" 2>/dev/null)" != enabled ]; then
+    T systemctl --user enable -q --now "$unit"
+    changed "$unit enabled"
   fi
 done
 

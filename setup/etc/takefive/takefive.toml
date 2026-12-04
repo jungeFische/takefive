@@ -1,9 +1,6 @@
 # Configuration of the takefive core. Every key is optional; the values shown
 # are the defaults. Unknown keys are errors.
 
-# Name shown in the Qobuz, Spotify and AirPlay apps. Empty: the host name.
-device_name = ""
-
 [audio]
 # PipeWire node name of the DAC sink. "auto": the first USB sink.
 dac = "auto"

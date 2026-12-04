@@ -15,8 +15,6 @@ pub const DEFAULT_PATH: &str = "/etc/takefive/takefive.toml";
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Config {
-    /// Name shown in the apps. Empty means the host name.
-    pub device_name: String,
     pub audio: Audio,
     pub http: Http,
     pub sources: Sources,
@@ -110,18 +108,14 @@ impl Default for Airplay {
     }
 }
 
-impl Config {
-    /// The name shown in the apps: the configured one or the host name.
-    pub fn device_name(&self) -> String {
-        if !self.device_name.is_empty() {
-            return self.device_name.clone();
-        }
-        std::fs::read_to_string("/proc/sys/kernel/hostname")
-            .map(|h| h.trim().to_string())
-            .ok()
-            .filter(|h| !h.is_empty())
-            .unwrap_or_else(|| "takefive".into())
-    }
+/// The host name. It is also the name the apps show: shairport-sync, Soloist
+/// and pibuz all take it (README, "Gerätebetrieb").
+pub fn hostname() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|h| h.trim().to_string())
+        .ok()
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "takefive".into())
 }
 
 #[derive(Debug)]
@@ -194,12 +188,6 @@ mod tests {
     fn unknown_keys_are_rejected() {
         assert!(parse("devce_name = \"x\"\n").is_err());
         assert!(parse("[audio]\ndca = \"x\"\n").is_err());
-    }
-
-    #[test]
-    fn configured_name_wins() {
-        let c = parse("device_name = \"Wohnzimmer\"\n").unwrap();
-        assert_eq!(c.device_name(), "Wohnzimmer");
     }
 
     #[test]
