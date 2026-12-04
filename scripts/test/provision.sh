@@ -1,16 +1,12 @@
 #!/bin/bash
-# Set up the audio test stack on the test VM or the Pi test card, idempotent:
-# - PipeWire as user services of "takefive" (lingering, no login session)
-#   with the takefive configuration from setup/etc
-# - VM: snd-aloop as stand-in DAC. Pi: onboard and HDMI audio off, so the USB
-#   DAC is the only output; Wi-Fi power saving off
-# - persistent journal, so logs of earlier boots survive (cold start tests)
+# Set up the test VM or the Pi test card, idempotent:
+# - the base system with setup/install.sh, as on the real device (S3.1)
+# - VM: snd-aloop as stand-in DAC
 # - the programs from build/out in /usr/local/bin, pibuz, Soloist,
 #   shairport-sync and the takefive core as user services, nqptp as system
-#   service
+#   service, the Soloist API key
 # - the test tools from tools/bitcheck (bitcheck, probe, tf-route)
-# This is a precursor of the real setup script (S3.1), kept to the minimum
-# the risk tests need.
+# What is not test-only moves into install.sh and deploy.sh with S3.2 to S3.4.
 #
 #   scripts/test/provision.sh [user@host]   (default: $USER@takefive-dev.local)
 set -euo pipefail
@@ -24,36 +20,18 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 RUNTIME=$(cat "$ROOT"/build/out/*/runtime-packages.txt 2>/dev/null | sort -u | tr '\n' ' ')
 
 # Configuration and test tools travel as one tar stream into /tmp/takefive.
-COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup/etc setup/lib tools/bitcheck \
+COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - setup tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive && mkdir -p /tmp/takefive && tar -C /tmp/takefive -xf -'
 
-"${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
-export DEBIAN_FRONTEND=noninteractive
-if grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then PI=1; else PI=0; fi
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends \
-  pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber \
-  pulseaudio-utils rtkit dbus-user-session alsa-utils avahi-daemon sox curl \
-  python3-numpy $RUNTIME >/dev/null
+# The base system: setup/install.sh, the same script as for the real device.
+# Test tools need sox and numpy on top.
+"${SSH[@]}" "sudo /tmp/takefive/setup/install.sh sox python3-numpy $RUNTIME"
 
-# takefive's configuration: PipeWire, WirePlumber, shairport-sync, units.
-cp -r /tmp/takefive/setup/etc/. /etc/
+"${SSH[@]}" "sudo bash -euo pipefail -s" <<EOF
+if grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then PI=1; else PI=0; fi
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
-install -D -m755 /tmp/takefive/setup/lib/soloist-update /usr/local/lib/takefive/soloist-update
-# Port 80 for the core's local interface without extra capabilities.
-sysctl -q -p /etc/sysctl.d/60-takefive.conf
-
-# Keep the journal across boots.
-mkdir -p /etc/systemd/journald.conf.d
-printf '[Journal]\nStorage=persistent\n' >/etc/systemd/journald.conf.d/takefive-test.conf
-mkdir -p /var/log/journal
-systemctl restart systemd-journald
-
-# Service user for everything audio, running without a login session.
-id takefive >/dev/null 2>&1 || useradd -m -s /bin/bash -G audio takefive
-loginctl enable-linger takefive
 
 if [ "\$PI" = 0 ]; then
   # Stand-in DAC: the ALSA loopback. What is played to hw:Loopback,0 can be
@@ -77,17 +55,6 @@ monitor.alsa.rules = [
 ]
 CONF
   chown takefive:takefive "\$conf/50-loopback.conf"
-else
-  # The USB DAC is the only output: onboard audio and HDMI audio off. Takes
-  # effect after the next reboot.
-  cfg=/boot/firmware/config.txt
-  sed -i 's/^dtparam=audio=on/dtparam=audio=off/' "\$cfg"
-  grep -q '^dtparam=audio=off' "\$cfg" || echo 'dtparam=audio=off' >>"\$cfg"
-  sed -i 's/^dtoverlay=vc4-kms-v3d\$/dtoverlay=vc4-kms-v3d,noaudio/' "\$cfg"
-  # Wi-Fi power saving off: it delays mDNS answers and AirPlay traffic.
-  for con in \$(nmcli -t -f NAME,TYPE connection show | awk -F: '\$2 == "802-11-wireless" {print \$1}'); do
-    nmcli connection modify "\$con" 802-11-wireless.powersave 2
-  done
 fi
 EOF
 

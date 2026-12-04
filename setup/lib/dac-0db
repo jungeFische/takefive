@@ -1,0 +1,18 @@
+#!/bin/bash
+# Sets every playback control of a sound card to 0 dB and unmutes it, so the
+# DAC passes the samples unchanged (README, "Lautstärke"). Run by udev when a
+# USB sound card appears (99-takefive-dac.rules), and by install.sh.
+#
+#   dac-0db <card number or id>
+set -uo pipefail
+card="$1"
+amixer -c "$card" scontrols 2>/dev/null \
+  | sed -n "s/^Simple mixer control '\(.*\)',\([0-9]*\)$/\1,\2/p" \
+  | while IFS= read -r control; do
+      # Playback volumes only; capture controls and plain switches stay.
+      amixer -c "$card" sget "$control" 2>/dev/null | grep -q "Capabilities:.*pvolume" || continue
+      amixer -q -c "$card" sset "$control" 0dB unmute 2>/dev/null \
+        || amixer -q -c "$card" sset "$control" 100% unmute 2>/dev/null \
+        || amixer -q -c "$card" sset "$control" 0dB 2>/dev/null \
+        || true
+    done

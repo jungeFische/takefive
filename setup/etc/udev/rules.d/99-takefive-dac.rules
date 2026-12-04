@@ -1,0 +1,3 @@
+# takefive: a USB DAC always plays at 0 dB; the amplifier sets the level.
+# Runs after 90-alsa-restore.rules, so it wins over any stored mixer state.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", SUBSYSTEMS=="usb", RUN+="/usr/local/lib/takefive/dac-0db %n"
