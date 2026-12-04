@@ -6,11 +6,12 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use log::{debug, error, info, warn};
+use takefive::api;
 use takefive::config::{self, Config};
 use takefive::graph::Graph;
 use takefive::pipewire::{self, Message, Tracker};
 use takefive::state::{Command, Core, Source};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -134,6 +135,15 @@ async fn run(cfg: &Config) -> ExitCode {
     let mut graph = Graph::default();
     let mut tracker = Tracker::default();
     let mut core = Core::new();
+    let (state_tx, state_rx) = watch::channel(api::State {
+        version: VERSION,
+        ..api::State::default()
+    });
+    tokio::spawn(api::serve(
+        cfg.http.listen.clone(),
+        cfg.device_name(),
+        state_rx,
+    ));
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
@@ -169,6 +179,20 @@ async fn run(cfg: &Config) -> ExitCode {
                 for command in commands {
                     execute(cfg, &graph, command).await;
                 }
+                let state = api::State {
+                    version: VERSION,
+                    active: core.active(),
+                    route: core.routed(),
+                    dac: graph.dac(&cfg.audio.dac).map(|s| s.name),
+                    playing: core.playing(),
+                };
+                state_tx.send_if_modified(|old| {
+                    let changed = *old != state;
+                    if changed {
+                        *old = state;
+                    }
+                    changed
+                });
             }
         }
     }

@@ -3,6 +3,7 @@
 //! It keeps the sources (pibuz, Soloist, shairport-sync) together: exactly one
 //! of them reaches the DAC at a time, at its own rate. See README.md.
 
+pub mod api;
 pub mod config;
 pub mod graph;
 pub mod pipewire;

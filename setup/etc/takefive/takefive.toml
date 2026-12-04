@@ -11,6 +11,11 @@ dac = "auto"
 # of the active source to the DAC.
 park = "takefive-park"
 
+[http]
+# The local interface: state and events, later the web UI. "[::]" also takes
+# IPv4. Port 80 needs net.ipv4.ip_unprivileged_port_start=80 (sysctl.d).
+listen = "[::]:80"
+
 [sources.pibuz]
 enabled = true
 api = "http://127.0.0.1:8182"

@@ -21,10 +21,13 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 /// How long a source the core paused cannot take over again by itself.
 pub const DEBOUNCE: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Source {
     /// Qobuz Connect
     Pibuz,
@@ -35,7 +38,7 @@ pub enum Source {
 }
 
 /// A source's output stream in PipeWire, as the PipeWire module found it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Stream {
     /// PipeWire node id.
     pub node: u32,
@@ -45,7 +48,7 @@ pub struct Stream {
 
 /// What the PipeWire module should do: park every stream except this one,
 /// set `clock.force-rate` to its rate and move it to the DAC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Route {
     pub source: Source,
     pub stream: Stream,
@@ -98,6 +101,15 @@ impl Core {
 
     pub fn routed(&self) -> Option<Route> {
         self.routed
+    }
+
+    /// The sources whose stream is running, in a fixed order.
+    pub fn playing(&self) -> Vec<Source> {
+        let mut out: Vec<Source> = (self.playing.iter())
+            .filter_map(|(&s, &on)| on.then_some(s))
+            .collect();
+        out.sort();
+        out
     }
 
     pub fn handle(&mut self, now: Instant, event: Event) -> Vec<Command> {

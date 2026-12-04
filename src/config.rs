@@ -18,6 +18,7 @@ pub struct Config {
     /// Name shown in the apps. Empty means the host name.
     pub device_name: String,
     pub audio: Audio,
+    pub http: Http,
     pub sources: Sources,
 }
 
@@ -36,6 +37,21 @@ impl Default for Audio {
         Audio {
             dac: "auto".into(),
             park: "takefive-park".into(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Http {
+    /// Address of the local interface (state, events, later the web UI).
+    pub listen: String,
+}
+
+impl Default for Http {
+    fn default() -> Self {
+        Http {
+            listen: "[::]:80".into(),
         }
     }
 }

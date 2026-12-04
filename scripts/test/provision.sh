@@ -41,6 +41,8 @@ cp -r /tmp/takefive/setup/etc/. /etc/
 install -m755 /tmp/takefive/tools/bitcheck/bitcheck.py /usr/local/bin/bitcheck
 install -m755 /tmp/takefive/tools/bitcheck/probe.py /usr/local/bin/probe
 install -m755 /tmp/takefive/tools/bitcheck/route.py /usr/local/bin/tf-route
+# Port 80 for the core's local interface without extra capabilities.
+sysctl -q -p /etc/sysctl.d/60-takefive.conf
 
 # Keep the journal across boots.
 mkdir -p /etc/systemd/journald.conf.d
