@@ -7,6 +7,12 @@ in die Dateien der jeweiligen Tests (`r1-dac.md` usw.).
 Kurzschreibweise in den Befehlen: `T` führt einen Befehl als `takefive` mit
 dessen PipeWire-Umgebung aus (siehe [vm.md](vm.md)).
 
+**Stand 4.12.2026:** Der Kern läuft mit (`provision.sh` richtet ihn ein) und
+routet selbst. `tf-route` braucht es nur noch, wenn der Kern gestoppt ist. Der
+Zustand steht unter `http://takefive-test.local/api/state`. Der Block deckt
+auch die Abnahme des ersten Wurfs (S5.4) ab, vorläufig mit `provision.sh`
+statt `install.sh`.
+
 ## Vorher (ohne Pi)
 
 1. **Material:** eine zweite microSD-Karte (ab 16 GB), ein Kartenleser am Mac.
@@ -52,7 +58,7 @@ Ziel: Der Regler bleibt auf 0 dB, PipeWire fasst ihn nicht an.
   (`amixer -c M20 cset numid=4 100,100`), PipeWire und WirePlumber neu starten.
   Bleibt der Wert? Erst mit der Regel `20-takefive-dac.conf` („Pro Audio“),
   dann ohne sie (Datei umbenennen, WirePlumber neu starten).
-- [ ] Während Wiedergabe (pibuz über `tf-route pibuz`): Regler unverändert?
+- [ ] Während Wiedergabe (Qobuz, der Kern routet): Regler unverändert?
   `probe`: Sink und Stream auf 1,0, keine `softVolumes` ≠ 1.
 - [ ] Gespeicherten Zustand auf 0 dB setzen (`amixer … 127,127`,
   `sudo alsactl store`), Verstärker aus und wieder an. Wert nach dem
@@ -65,7 +71,7 @@ Ziel: Der Regler bleibt auf 0 dB, PipeWire fasst ihn nicht an.
 
 ### 4. R2 auf dem Pi: Raten und Last (30 Minuten)
 
-- [ ] Qobuz-Titel 16/44,1, 24/96 und 24/192 über pibuz, jeweils `tf-route pibuz`.
+- [ ] Qobuz-Titel 16/44,1, 24/96 und 24/192 über pibuz (der Kern routet).
 - [ ] Je Titel: `cat /proc/asound/card*/pcm0p/sub0/hw_params` (Rate, Format
   `S32_LE`), `T probe`.
 - [ ] Bei 192 kHz eine Minute `T pw-top -b` (Spalte ERR), `top` (Last), im
@@ -75,11 +81,21 @@ Ziel: Der Regler bleibt auf 0 dB, PipeWire fasst ihn nicht an.
 
 ### 5. R3 und R4 auf dem Pi (20 Minuten)
 
-- [ ] AirPlay vom iPhone, `tf-route shairport-sync`. Taktanpassung am echten
-  DAC: shairport-sync kurz mit `--statistics` (Drop-in wie in R3), Spalte
+- [ ] AirPlay vom iPhone (Apple Music). Taktanpassung am echten DAC:
+  shairport-sync kurz mit `--statistics` (Drop-in wie in R3), Spalte
   „All Sync PPM“.
-- [ ] Spotify, `tf-route soloist`, `soloist ctl volume 50`: Stream bleibt auf
-  1,0.
+- [ ] T5.3.5: Wechselt Apple Music von AAC 48 kHz auf ALAC 44,1 kHz
+  (`hw_params`)? Bleibt AirPlay dabei hängen? shairport-sync dafür mit `-v`.
+- [ ] Spotify, `soloist ctl volume 50`: Stream bleibt auf 1,0.
+
+### 5a. Erster Wurf: Wechsel der Quellen (20 Minuten, S5.4)
+
+- [ ] Qobuz → Spotify → AirPlay → Qobuz, jeweils aus der App gestartet. Der
+  Kern pausiert die vorige Quelle, die App zeigt die Pause.
+- [ ] Je Wechsel `hw_params` am DAC: Rate der neuen Quelle. Hören (Nutzer):
+  nie zwei Quellen gleichzeitig, kein Knacken.
+- [ ] AirPlay in Apple Music pausieren und fortsetzen, während eine andere
+  Quelle spielt: AirPlay kommt an den DAC.
 
 ### 6. R6: Kaltstart, DAC an und aus (30 Minuten)
 
