@@ -121,8 +121,16 @@ footer {
   height: 44px;
   border-radius: 50%;
   background: transparent;
-  font-size: 22px;
   color: var(--dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 /* Confirmation, drawn by the page itself: kiosk browsers may not show
