@@ -141,8 +141,12 @@ async fn run(cfg: &Config) -> ExitCode {
     let mut graph = Graph::default();
     let mut tracker = Tracker::default();
     let mut core = Core::new();
+    let name = config::hostname();
+    let url = cfg.http.ui_url(&name);
     let (state_tx, state_rx) = watch::channel(api::State {
         version: VERSION,
+        name: name.clone(),
+        url: url.clone(),
         ..api::State::default()
     });
     let stations = Arc::new(if enabled.contains(&Source::Webradio) {
@@ -156,7 +160,7 @@ async fn run(cfg: &Config) -> ExitCode {
             socket: cfg.sources.webradio.socket_path(),
             stations: stations.clone(),
         });
-    let mut names = vec![config::hostname()];
+    let mut names = vec![name.clone()];
     names.extend(cfg.http.hosts.iter().cloned());
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
@@ -242,6 +246,8 @@ async fn run(cfg: &Config) -> ExitCode {
         }
         let state = api::State {
             version: VERSION,
+            name: name.clone(),
+            url: url.clone(),
             active: core.active(),
             route: core.routed(),
             dac: graph.dac(&cfg.audio.dac).map(|s| s.name),

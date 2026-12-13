@@ -57,6 +57,10 @@ use crate::webradio::{self, Radio, Station};
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct State {
     pub version: &'static str,
+    /// The device's name: the host name, which the apps show.
+    pub name: String,
+    /// Where phones find the web UI (`[http] hosts`, else `<name>.local`).
+    pub url: String,
     /// The source the core chose, if any.
     pub active: Option<Source>,
     /// The stream on the DAC and its rate, if any.
@@ -160,6 +164,7 @@ fn router(ctx: Ctx) -> Router {
         .route("/", get(page))
         .route("/app.js", get(script))
         .route("/style.css", get(style))
+        .route("/api/qr.svg", get(qr))
         .route("/api/power/{action}", post(power))
         .route("/api/cover/{id}", get(cover))
         .route("/api/stations", get(stations))
@@ -198,6 +203,38 @@ async fn page() -> Response {
 
 async fn script() -> Response {
     asset("text/javascript; charset=utf-8", include_str!("ui/app.js"))
+}
+
+/// The web UI's address as a QR code, made here so that nothing leaves the
+/// device. The kiosk shows it while nothing plays.
+async fn qr(Shared(ctx): Shared<Ctx>) -> Response {
+    let url = ctx.state.borrow().url.clone();
+    match qr_svg(&url) {
+        Some(svg) => (
+            [
+                (header::CONTENT_TYPE, "image/svg+xml"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            svg,
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "no address\n").into_response(),
+    }
+}
+
+/// `url` as an SVG QR code, black on white with the usual quiet zone.
+pub fn qr_svg(url: &str) -> Option<String> {
+    if url.is_empty() {
+        return None;
+    }
+    let code = qrcode::QrCode::new(url.as_bytes()).ok()?;
+    Some(
+        code.render::<qrcode::render::svg::Color>()
+            .min_dimensions(240, 240)
+            .dark_color(qrcode::render::svg::Color("#000000"))
+            .light_color(qrcode::render::svg::Color("#ffffff"))
+            .build(),
+    )
 }
 
 async fn style() -> Response {
@@ -606,6 +643,41 @@ mod tests {
         .await;
         assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn qr_codes() {
+        let svg = qr_svg("http://t1000.example.org/").unwrap();
+        assert!(svg.contains("<svg") && svg.contains("#000000"), "{svg}");
+        assert_eq!(qr_svg(""), None);
+    }
+
+    #[tokio::test]
+    async fn qr_endpoint_shows_the_configured_address() {
+        let state = State {
+            url: "http://t1000.example.org/".into(),
+            ..State::default()
+        };
+        let (tx, rx) = watch::channel(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let ctx = Ctx::new(rx, names(), None);
+        tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
+
+        let r = request(&addr, "GET /api/qr.svg HTTP/1.1\r\nHost: localhost\r\n").await;
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.contains("content-type: image/svg+xml"), "{r}");
+        let body = r.split("\r\n\r\n").nth(1).unwrap_or_default();
+        assert_eq!(body, qr_svg("http://t1000.example.org/").unwrap());
+        // The state carries name and address for the page.
+        let state = request(&addr, "GET /api/state HTTP/1.1\r\nHost: localhost\r\n").await;
+        assert!(
+            state.contains(r#""url":"http://t1000.example.org/""#),
+            "{state}"
+        );
+        tx.send_modify(|s| s.url.clear());
+        let none = request(&addr, "GET /api/qr.svg HTTP/1.1\r\nHost: localhost\r\n").await;
+        assert!(none.starts_with("HTTP/1.1 404"), "{none}");
     }
 
     #[tokio::test]

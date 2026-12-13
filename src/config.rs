@@ -58,6 +58,17 @@ impl Default for Http {
     }
 }
 
+impl Http {
+    /// Where phones find the web UI: the first of `hosts`, else
+    /// `<hostname>.local`. The kiosk shows it as a QR code.
+    pub fn ui_url(&self, hostname: &str) -> String {
+        let host = (self.hosts.first())
+            .map(|h| h.trim_end_matches('.').to_string())
+            .unwrap_or_else(|| format!("{hostname}.local"));
+        format!("http://{host}/")
+    }
+}
+
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sources {
@@ -225,6 +236,13 @@ mod tests {
         let c = parse("[sources.airplay]\nenabled = false\n").unwrap();
         assert!(!c.sources.airplay.enabled);
         assert_eq!(c.sources.pibuz, Pibuz::default());
+    }
+
+    #[test]
+    fn ui_url_from_hosts_or_hostname() {
+        let c = parse("[http]\nhosts = [\"t1000.example.org\", \"other.example.org\"]\n").unwrap();
+        assert_eq!(c.http.ui_url("t1000"), "http://t1000.example.org/");
+        assert_eq!(Http::default().ui_url("t1000"), "http://t1000.local/");
     }
 
     #[test]

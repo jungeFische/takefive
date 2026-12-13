@@ -13,6 +13,9 @@ const $ = (id) => document.getElementById(id);
 let stations = [];
 let last = null;
 
+// The kiosk opens the page on the device itself; phones come by name.
+const KIOSK = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
 // Calm colours: stations spread around the colour wheel by their place in
 // the list (golden angle), the app sources each with their own.
 const SOURCE_HUES = { pibuz: 200, soloist: 140, airplay: 260, webradio: 20 };
@@ -54,10 +57,15 @@ function renderStations() {
 
 function render(state) {
   last = state;
-  const now = state.now;
-  const radio = state.active === "webradio" ? state.webradio : null;
+  if (state.name) document.title = state.name;
+  // Idle: nothing plays. The core keeps the last active source after a
+  // stop, so "active" alone does not tell.
+  const idle = !state.playing || state.playing.length === 0;
+  const active = idle ? null : state.active;
+  const now = idle ? null : state.now;
+  const radio = active === "webradio" ? state.webradio : null;
 
-  text("source", state.active ? SOURCES[state.active] || state.active : "");
+  text("source", active ? SOURCES[active] || active : "");
   if (radio) {
     text("title", radio.name || "Webradio");
     text("artist", radio.title);
@@ -66,19 +74,39 @@ function render(state) {
     text("title", now.title || SOURCES[now.source]);
     text("artist", now.artist);
     text("album", now.album);
-  } else {
-    text("title", state.active ? SOURCES[state.active] : "Es läuft nichts");
-    text("artist", state.active ? "" : "Qobuz, Spotify oder AirPlay aus der App, oder ein Sender");
+  } else if (active) {
+    text("title", SOURCES[active]);
+    text("artist", "");
     text("album", "");
+  } else {
+    text("title", "Es läuft nichts");
+    const radioHint = stations.length ? ", oder unten einen Sender antippen" : "";
+    text("artist", `In Qobuz, Spotify oder AirPlay „${state.name}“ als Ausgabe wählen${radioHint}.`);
+    text("album", KIOSK && state.url ? `Am Handy: ${state.url.replace(/^http:\/\/|\/$/g, "")}` : "");
   }
+  $("artist").classList.toggle("hint", idle);
+  // The name stays in one piece when the line wraps.
+  const apps = $("apps");
+  if (state.name && apps.dataset.name !== state.name) {
+    const name = document.createElement("span");
+    name.className = "nowrap";
+    name.textContent = state.name;
+    apps.replaceChildren("Qobuz Connect · Spotify Connect · AirPlay: ", name);
+    apps.dataset.name = state.name;
+  }
+
+  // In the kiosk, while nothing plays: the QR code to the web UI.
+  const showQr = KIOSK && idle && state.url;
+  if (showQr && !$("qr").getAttribute("src")) $("qr").src = "/api/qr.svg";
+  $("qr").hidden = !showQr;
 
   // The tile with the station or source always lies underneath; the cover,
   // if there is one, covers it once it has loaded.
-  const label = radio ? radio.name || "Webradio" : SOURCES[state.active] || "takefive";
+  const label = radio ? radio.name || "Webradio" : SOURCES[active] || "takefive";
   text("tile", label);
   let bg = "";
   if (radio && radio.station !== null) bg = stationColour(radio.station);
-  else if (state.active) bg = colour(SOURCE_HUES[state.active] || 0);
+  else if (active) bg = colour(SOURCE_HUES[active] || 0);
   $("tile").style.background = bg;
   const img = $("cover");
   const cover = now && now.cover;
@@ -90,7 +118,7 @@ function render(state) {
     img.src = cover;
   }
 
-  $("stop").hidden = state.active !== "webradio";
+  $("stop").hidden = active !== "webradio";
   const on = radio && radio.station;
   document.querySelectorAll(".station").forEach((b) => {
     b.classList.toggle("on", radio !== null && String(on) === b.dataset.id);
@@ -158,7 +186,7 @@ $("dialog").addEventListener("click", (e) => {
   if (e.target === $("dialog")) dialog(false);
 });
 
-// The device's name in the tab.
+// The device's name in the tab until the state brings it.
 document.title = location.hostname.replace(/\.local\.?$/, "") || "takefive";
 
 fetch("/api/stations")
