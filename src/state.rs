@@ -15,8 +15,10 @@
 //!   cannot push each other off the DAC.
 //! - **One stream at the DAC.** The route always follows the active source's
 //!   stream. While the active source has no stream yet, everything is parked.
-//! - **Core restart.** [`Event::Restored`] adopts the route PipeWire already
-//!   has, without pausing anything or changing the route.
+//! - **Core or PipeWire restart.** [`Event::Restored`] adopts the route
+//!   PipeWire already has, without pausing anything or changing the route.
+//!   Everything known about the old graph is dropped: after a PipeWire
+//!   restart node ids are handed out anew.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -69,7 +71,8 @@ pub enum Event {
     StreamFound { source: Source, stream: Stream },
     /// The source's output stream is gone.
     StreamGone { source: Source },
-    /// At startup: the route PipeWire already has, if any.
+    /// The graph was read anew (core start, PipeWire restart): the route
+    /// PipeWire has now, if any. Streams and playback known before are void.
     Restored { route: Option<Route> },
 }
 
@@ -134,6 +137,13 @@ impl Core {
                 self.streams.remove(&source);
             }
             Event::Restored { route } => {
+                // A new graph: old node ids may now name other streams, and
+                // a stream that did not come back no longer plays. Only the
+                // core's own pauses stay; the sources did not restart.
+                *self = Core {
+                    paused_by_core: std::mem::take(&mut self.paused_by_core),
+                    ..Core::default()
+                };
                 // Adopt what is there; the following route check then finds
                 // nothing to change.
                 self.routed = route;
@@ -409,6 +419,44 @@ mod tests {
         assert_eq!(t.at(0, Event::Restored { route: None }), vec![]);
         t.at(10, found(Soloist, SOLOIST_44));
         assert_eq!(t.at(20, play(Soloist)), vec![route(Soloist, SOLOIST_44)]);
+    }
+
+    #[test]
+    fn a_pipewire_restart_forgets_the_old_graph() {
+        let mut t = T::new();
+        t.at(0, play(Pibuz));
+        t.at(0, found(Pibuz, PIBUZ_96));
+        // PipeWire restarts; nothing of ours is at the DAC afterwards.
+        assert_eq!(t.at(1000, Event::Restored { route: None }), vec![]);
+        assert_eq!(t.core.active(), None);
+        assert!(t.core.playing().is_empty());
+        // Soloist's new stream gets pibuz's old node id: not routed.
+        let soloist = Stream {
+            node: PIBUZ_96.node,
+            rate: 44100,
+        };
+        assert_eq!(t.at(1100, found(Soloist, soloist)), vec![]);
+        // A stream that runs after the restart is adopted as at a core start.
+        assert_eq!(
+            t.at(1200, snapshot(Soloist, true)),
+            vec![route(Soloist, soloist)]
+        );
+    }
+
+    #[test]
+    fn the_debounce_survives_a_pipewire_restart() {
+        let mut t = T::new();
+        t.at(0, play(Pibuz));
+        t.at(0, found(Pibuz, PIBUZ_96));
+        t.at(5000, found(Soloist, SOLOIST_44));
+        t.at(5000, play(Soloist));
+        t.at(5100, Event::Restored { route: None });
+        t.at(5200, found(Soloist, SOLOIST_44));
+        t.at(5200, snapshot(Soloist, true));
+        // pibuz, paused by the core 300 ms ago, does not take over.
+        t.at(5300, found(Pibuz, PIBUZ_96));
+        assert_eq!(t.at(5300, play(Pibuz)), vec![Command::Pause(Pibuz)]);
+        assert_eq!(t.core.active(), Some(Soloist));
     }
 
     #[test]

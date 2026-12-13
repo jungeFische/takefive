@@ -198,7 +198,12 @@ async fn run(cfg: &Config) -> ExitCode {
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
-        let deadline = backlight.as_ref().and(sleep.deadline(playing));
+        // Only with a graph: before it (PipeWire not there yet or
+        // restarting) the display is not switched below, so a deadline that
+        // has passed would wake this loop again and again.
+        let deadline = (backlight.is_some() && tracker.started())
+            .then(|| sleep.deadline(playing))
+            .flatten();
         tokio::select! {
             _ = &mut shutdown => return ExitCode::SUCCESS,
             // The display's time is up; the check below turns it off.
@@ -207,11 +212,7 @@ async fn run(cfg: &Config) -> ExitCode {
                     Some(d) => tokio::time::sleep_until(d.into()).await,
                     None => std::future::pending().await,
                 }
-            } => {
-                if !tracker.started() {
-                    continue;
-                }
-            }
+            } => {}
             Some(()) = wake_rx.recv() => {
                 if let (Some(b), Some(asleep)) = (&backlight, sleep.wake(Instant::now())) {
                     b.set(asleep);
