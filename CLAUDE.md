@@ -2,13 +2,19 @@
 
 Ein schlanker Netzwerk-Player für den Raspberry Pi: Raspberry Pi OS Lite,
 PipeWire und ein eigener Dienst in Rust. Er soll Volumio auf „t1000“ ersetzen.
-**Zuerst `README.md` lesen.** Dort stehen Ziel, Aufbau, Entscheidungen,
-Risiken und die Reihenfolge der Schritte.
+**Zuerst `docs-local/README.md` lesen** (deutsche Langfassung). Dort stehen
+Ziel, Aufbau, Entscheidungen, Risiken und die Reihenfolge der Schritte.
+
+`docs-local/` ist die private Arbeitsdoku, ein eigenes Git-Repo, das im
+öffentlichen Repo ignoriert wird: die deutsche Langfassung der README,
+`implement/` (Plan und Tasks), `upstream/` (Notizen zu pibuz) und das Review.
+Öffentlich sind Code, die englische `README.md` und die Testberichte unter
+`docs/tests/` (Entscheidung vom 13.12.2026, S9.2).
 
 ## Ziele
 
-Bei jeder Entscheidung gilt diese Reihenfolge (Details in der README unter
-„Ziele“):
+Bei jeder Entscheidung gilt diese Reihenfolge (Details in `docs-local/README.md`
+unter „Ziele“):
 
 1. **Maximale Audioqualität:** bit-genau bis zum DAC, Lautstärke nur am
    Hardware-Regler.
@@ -20,26 +26,26 @@ ausdrücklich.
 
 ## Umsetzung
 
-Die Entwicklung folgt `docs/implement/plan.md` (Schritte mit Ziel, Ergebnis,
-Abhängigkeiten, Abnahme und Aufwand) und `docs/implement/task.md` (einzelne
-Tasks je Schritt). Beide werden aktuell gehalten, im selben Commit wie die
-Arbeit selbst:
+Die Entwicklung folgt `docs-local/implement/plan.md` (Schritte mit Ziel,
+Ergebnis, Abhängigkeiten, Abnahme und Aufwand) und
+`docs-local/implement/task.md` (einzelne Tasks je Schritt). Beide werden
+aktuell gehalten, im selben Zug wie die Arbeit selbst: je ein Commit in
+takefive und in `docs-local`, mit derselben Task-Nummer in der Nachricht.
 
 - Ist eine Task erledigt, wird sie in `task.md` abgehakt. Ist ein Schritt
   erledigt, wird sein Stand in der Übersicht von `plan.md` angepasst.
 - Ändert sich eine Entscheidung, ein Ablauf oder ein Aufwand, werden Plan und
   Tasks nachgezogen. Neue Erkenntnisse werden zu neuen Tasks.
-- Testergebnisse kommen nach `docs/tests/`, die Folgen für Aufbau und
-  Entscheidungen in die `README.md`.
+- Testergebnisse kommen nach `docs/tests/` (öffentlich, ohne Privates), die
+  Folgen für Aufbau und Entscheidungen in `docs-local/README.md`.
 
 ## Sprache
 
-Mit dem Nutzer auf Deutsch sprechen. Die Arbeitsdoku (die deutsche
-Langfassung der README, `docs/implement/`, `docs/tests/`, `docs/upstream/`)
-ist auf Deutsch. Englisch sind Code, Kommentare und Commit-Nachrichten und,
-für das öffentliche Repo, die README als Kurzfassung und die
-Benutzeranleitung (`docs/guide/`; Entscheidung vom 13.12.2026, S9.1). Bis
-zur Umstellung in S9.4 ist `README.md` noch die deutsche Langfassung.
+Mit dem Nutzer auf Deutsch sprechen. Deutsch sind die Arbeitsdoku in
+`docs-local/` und die Testberichte unter `docs/tests/`. Englisch sind Code,
+Kommentare, Commit-Nachrichten, die öffentliche `README.md` (Kurzfassung)
+und die Benutzeranleitung (`docs/guide/`, S9.4). Entscheidungen vom
+13.12.2026 (S9.1, S9.2).
 
 ## Geräte
 
@@ -61,7 +67,7 @@ der Doku stehen neutrale Beispiele (Benutzer `admin`, `example.org`).
   AppleScript steuern (`osascript`).
 - **pibuz ist ein fremdes Projekt** (Upstream PhilipVinc/pibuz): nicht
   ändern. Probleme in takefive lösen, Änderungen an pibuz höchstens als
-  Upstream-Vorschlag beschreiben (`docs/upstream/pibuz.md`).
+  Upstream-Vorschlag beschreiben (`docs-local/upstream/pibuz.md`).
 
 ## Arbeitsweise
 
@@ -69,8 +75,9 @@ der Doku stehen neutrale Beispiele (Benutzer `admin`, `example.org`).
   - keine Telemetrie, kein Konto, keine Daten an externe Dienste ohne Rückfrage
   - fremde Programme (pibuz, shairport-sync, nqptp) aus dem Quellcode bauen,
     Versionen festhalten, Installationsskripte vorher lesen
-  - jede Verbindung nach außen, die eine Komponente aufbaut, in der README
-    unter „Datenschutz“ eintragen
+  - jede Verbindung nach außen, die eine Komponente aufbaut, in
+    `docs-local/README.md` unter „Datenschutz“ eintragen (und, sobald es sie
+    gibt, in der englischen Anleitung)
 - Rust, Edition 2024. Vor jedem Commit `cargo fmt` und `cargo clippy`.
 - Ändert sich eine Entscheidung oder kommt ein Ergebnis aus den Risiko-Tests
-  dazu, die `README.md` nachziehen.
+  dazu, `docs-local/README.md` nachziehen.

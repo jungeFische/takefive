@@ -5,3 +5,5 @@ __pycache__/
 # Private, local only: device access, keys, home network (CLAUDE.md, "Geräte")
 CLAUDE.local.md
 *.local.env
+# Private working docs, an own git repository (CLAUDE.md)
+/docs-local/

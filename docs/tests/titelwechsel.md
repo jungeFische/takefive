@@ -1,6 +1,6 @@
 # Titelwechsel mit neuer Rate (T2.3.3)
 
-In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `e6086e7`.
+In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `35a9ffe`.
 
 ## Frage
 
@@ -52,5 +52,5 @@ eines neuen Streams fehlen; bei den meisten Titeln liegt dort Stille). Die
 Alternative, beim Titelwechsel kurz den DAC als Standard-Sink zu setzen,
 hätte den Kern komplizierter gemacht (Ziel 2), nur den Titelwechsel
 abgedeckt und ein kurzes Fenster zum Mischen geöffnet (Ziel 1). Dazu ein
-Hinweis an pibuz ([upstream/pibuz.md](../upstream/pibuz.md)): Die Rate ohne
+Hinweis an pibuz (Upstream-Notizen, nicht öffentlich): Die Rate ohne
 neuen Stream zu wechseln, würde Lücke und Verlust beim Titelwechsel beheben.

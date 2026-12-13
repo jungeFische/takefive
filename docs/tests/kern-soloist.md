@@ -33,7 +33,7 @@ PipeWire-Stream zu erkennen (README, „Wer spielt, zeigt PipeWire“).
 
 ## Gegentest auf dem Pi (13.12.2026)
 
-Test-Karte in t1000 mit `install.sh` und `deploy.sh` auf Stand `54b4223`,
+Test-Karte in t1000 mit `install.sh` und `deploy.sh` auf Stand `912557b`,
 Soloist-Build vom 11.12.2026 (nachts über `soloist-update` eingespielt).
 Qobuz spielte, Spotify wurde aus der App auf „takefive-test“ gestartet.
 

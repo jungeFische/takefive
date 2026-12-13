@@ -1,6 +1,6 @@
 # Abnahme Minimal-Kern mit pibuz (S4.7)
 
-In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `a9db715`. Die VM ist
+In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `4153080`. Die VM ist
 mit `scripts/test/provision.sh` eingerichtet, nicht mit `install.sh` aus
 Phase 3. Für den Kern ist das dasselbe Grundsystem (PipeWire-Konfiguration,
 Parkplatz, Dienste). Nach S3.5 genügt ein kurzer Gegentest.
