@@ -14,8 +14,9 @@
 //! from web pages in some browser on the LAN is the check of `Host` and
 //! `Origin` on every request (README, "Sicherheit"):
 //!
-//! - `Host` must be an IP address, `localhost`, the host name or a `.local`
-//!   name. A DNS-rebinding page arrives with its own domain and is rejected.
+//! - `Host` must be an IP address, `localhost`, the host name, a `.local`
+//!   name or one of the names listed under `[http] hosts` (a name in the
+//!   home network's own DNS). A DNS-rebinding page arrives with its own domain and is rejected.
 //!   `.local` names only resolve through mDNS inside the LAN, and avahi may
 //!   rename the device (`takefive-2.local`), so any of them is accepted.
 //! - `Origin`, if present, must be `http://` plus that same `Host`: only the
@@ -80,7 +81,9 @@ pub struct WebradioCtl {
 #[derive(Clone)]
 struct Ctx {
     state: watch::Receiver<State>,
-    hostname: String,
+    /// The host name and the extra names from the configuration, lower
+    /// case.
+    names: Vec<String>,
     reported: Arc<Reported>,
     webradio: Option<WebradioCtl>,
     cover: Arc<tokio::sync::Mutex<Option<Cover>>>,
@@ -90,10 +93,17 @@ struct Ctx {
 type Cover = (String, Vec<u8>, &'static str);
 
 impl Ctx {
-    fn new(state: watch::Receiver<State>, hostname: String, webradio: Option<WebradioCtl>) -> Self {
+    fn new(
+        state: watch::Receiver<State>,
+        names: Vec<String>,
+        webradio: Option<WebradioCtl>,
+    ) -> Self {
         Ctx {
             state,
-            hostname,
+            names: names
+                .iter()
+                .map(|n| n.trim_end_matches('.').to_ascii_lowercase())
+                .collect(),
             reported: Arc::default(),
             webradio,
             cover: Arc::default(),
@@ -120,11 +130,12 @@ impl Reported {
 }
 
 /// Serves the interface on `listen` until the program ends. A failed bind is
-/// logged; the core keeps playing without the interface. `webradio` is
-/// `None` when webradio is off.
+/// logged; the core keeps playing without the interface. `names` are the
+/// host name and the extra names a request may use as `Host`. `webradio`
+/// is `None` when webradio is off.
 pub async fn serve(
     listen: String,
-    hostname: String,
+    names: Vec<String>,
     state: watch::Receiver<State>,
     webradio: Option<WebradioCtl>,
 ) {
@@ -136,7 +147,7 @@ pub async fn serve(
         }
     };
     info!("local interface on {listen}");
-    let ctx = Ctx::new(state, hostname, webradio);
+    let ctx = Ctx::new(state, names, webradio);
     if let Err(e) = axum::serve(listener, router(ctx)).await {
         error!("local interface: {e}");
     }
@@ -313,7 +324,7 @@ async fn guard(Shared(ctx): Shared<Ctx>, request: Request, next: Next) -> Respon
     let origin = headers
         .get(header::ORIGIN)
         .map(|v| v.to_str().unwrap_or("?"));
-    if allowed(host, origin, &ctx.hostname) {
+    if allowed(host, origin, &ctx.names) {
         return next.run(request).await;
     }
     let what = format!(
@@ -330,9 +341,9 @@ async fn guard(Shared(ctx): Shared<Ctx>, request: Request, next: Next) -> Respon
 }
 
 /// The `Host` and `Origin` check as a pure function.
-pub fn allowed(host: Option<&str>, origin: Option<&str>, hostname: &str) -> bool {
+pub fn allowed(host: Option<&str>, origin: Option<&str>, names: &[String]) -> bool {
     let Some(host) = host else { return false };
-    if !host_allowed(host, hostname) {
+    if !host_allowed(host, names) {
         return false;
     }
     match origin {
@@ -343,7 +354,7 @@ pub fn allowed(host: Option<&str>, origin: Option<&str>, hostname: &str) -> bool
     }
 }
 
-fn host_allowed(host: &str, hostname: &str) -> bool {
+fn host_allowed(host: &str, names: &[String]) -> bool {
     let name = strip_port(host);
     if name.is_empty() {
         return false;
@@ -357,7 +368,7 @@ fn host_allowed(host: &str, hostname: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let name = name.strip_suffix('.').unwrap_or(&name);
     name == "localhost"
-        || name.eq_ignore_ascii_case(hostname)
+        || names.iter().any(|n| *n == name)
         || name
             .strip_suffix(".local")
             .is_some_and(|label| !label.is_empty() && !label.contains('.'))
@@ -386,6 +397,10 @@ mod tests {
 
     const HOST: &str = "takefive";
 
+    fn names() -> Vec<String> {
+        vec![HOST.into(), "t1000.example.org".into()]
+    }
+
     #[test]
     fn hosts() {
         for ok in [
@@ -400,7 +415,7 @@ mod tests {
             "[::1]",
             "[fe80::1]:80",
         ] {
-            assert!(allowed(Some(ok), None, HOST), "{ok} should pass");
+            assert!(allowed(Some(ok), None, &names()), "{ok} should pass");
         }
         for bad in [
             "evil.example",
@@ -412,24 +427,29 @@ mod tests {
             "",
             ":80",
         ] {
-            assert!(!allowed(Some(bad), None, HOST), "{bad} should fail");
+            assert!(!allowed(Some(bad), None, &names()), "{bad} should fail");
         }
-        assert!(!allowed(None, None, HOST));
+        assert!(!allowed(None, None, &names()));
+        // Names from the configuration, and only those.
+        assert!(allowed(Some("t1000.example.org"), None, &names()));
+        assert!(allowed(Some("T1000.Example.org.:80"), None, &names()));
+        assert!(!allowed(Some("t1000.evil.example"), None, &names()));
+        assert!(!allowed(Some("example.org"), None, &names()));
     }
 
     #[test]
     fn origins() {
         let h = Some("takefive.local");
-        assert!(allowed(h, Some("http://takefive.local"), HOST));
-        assert!(allowed(h, Some("http://TAKEFIVE.local"), HOST));
-        assert!(!allowed(h, Some("http://evil.example"), HOST));
-        assert!(!allowed(h, Some("https://takefive.local"), HOST));
-        assert!(!allowed(h, Some("http://takefive.local:8080"), HOST));
-        assert!(!allowed(h, Some("null"), HOST));
+        assert!(allowed(h, Some("http://takefive.local"), &names()));
+        assert!(allowed(h, Some("http://TAKEFIVE.local"), &names()));
+        assert!(!allowed(h, Some("http://evil.example"), &names()));
+        assert!(!allowed(h, Some("https://takefive.local"), &names()));
+        assert!(!allowed(h, Some("http://takefive.local:8080"), &names()));
+        assert!(!allowed(h, Some("null"), &names()));
         let ip = Some("192.168.1.20:80");
-        assert!(allowed(ip, Some("http://192.168.1.20:80"), HOST));
+        assert!(allowed(ip, Some("http://192.168.1.20:80"), &names()));
         // Another device in the LAN, even with a plain IP.
-        assert!(!allowed(ip, Some("http://192.168.1.21"), HOST));
+        assert!(!allowed(ip, Some("http://192.168.1.21"), &names()));
     }
 
     #[test]
@@ -470,7 +490,7 @@ mod tests {
         let (_tx, rx) = watch::channel(state);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, HOST.into(), None);
+        let ctx = Ctx::new(rx, names(), None);
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let ok = request(&addr, "GET /api/state HTTP/1.1\r\nHost: takefive.local\r\n").await;
@@ -555,7 +575,7 @@ mod tests {
         let (_tx, rx) = watch::channel(State::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, HOST.into(), Some(ctl));
+        let ctx = Ctx::new(rx, names(), Some(ctl));
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let list = request(&addr, "GET /api/stations HTTP/1.1\r\nHost: localhost\r\n").await;
@@ -593,7 +613,7 @@ mod tests {
         let (tx, rx) = watch::channel(State::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, HOST.into(), None);
+        let ctx = Ctx::new(rx, names(), None);
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();

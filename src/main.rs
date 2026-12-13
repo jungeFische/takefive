@@ -156,9 +156,11 @@ async fn run(cfg: &Config) -> ExitCode {
             socket: cfg.sources.webradio.socket_path(),
             stations: stations.clone(),
         });
+    let mut names = vec![config::hostname()];
+    names.extend(cfg.http.hosts.iter().cloned());
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
-        config::hostname(),
+        names,
         state_rx,
         webradio_ctl,
     ));

@@ -42,14 +42,18 @@ impl Default for Audio {
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Http {
-    /// Address of the local interface (state, events, later the web UI).
+    /// Address of the local interface (state, events, the web UI).
     pub listen: String,
+    /// Further names the device may be called by, besides its host name and
+    /// `.local` names: names in the home network's own DNS.
+    pub hosts: Vec<String>,
 }
 
 impl Default for Http {
     fn default() -> Self {
         Http {
             listen: "[::]:80".into(),
+            hosts: Vec::new(),
         }
     }
 }
