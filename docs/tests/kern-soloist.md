@@ -30,3 +30,22 @@ Spielt Spotify auf dem iPhone, meldet `soloist ctl now` „playing“, obwohl
 takefive-dev still ist. Der Zustand in der WebSocket-API beschreibt die
 Wiedergabe des Kontos. Das bestätigt die Entscheidung, die Wiedergabe am
 PipeWire-Stream zu erkennen (README, „Wer spielt, zeigt PipeWire“).
+
+## Gegentest auf dem Pi (13.12.2026)
+
+Test-Karte in t1000 mit `install.sh` und `deploy.sh` auf Stand `54b4223`,
+Soloist-Build vom 11.12.2026 (nachts über `soloist-update` eingespielt).
+Qobuz spielte, Spotify wurde aus der App auf „takefive-test“ gestartet.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Wechsel Qobuz → Spotify | Kern pausiert pibuz und routet Spotify mit 44,1 kHz zum DAC, gut 0,2 s nach Spotifys Start |
+| `tf-check` | grün: Stream und Sink 1,0, Lautstärke von Soloist gesperrt, Regler des DAC 127 |
+| `pw-top` | DAC mit S32LE bei 44,1 kHz, Spotify mit F32LE, keine Fehler |
+
+**Beobachtung:** Der Kern schickt pibuz die Pause zweimal, 70 ms
+auseinander. Wahrscheinlich hält pibuz' Stream beim Verschieben auf den
+Parkplatz kurz an und läuft dann weiter, bis pibuz ihn 2 s später
+suspendiert. Der Kern sieht darin einen neuen Start innerhalb der
+Sperrzeit nach seiner eigenen Pause und pausiert noch einmal, wie
+vorgesehen. pibuz nimmt die zweite Pause ohne Folgen an. Kein Handlungsbedarf.
