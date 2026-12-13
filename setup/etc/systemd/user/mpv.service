@@ -1,0 +1,23 @@
+# Webradio player (mpv) as a user service of "takefive". Idle until the core
+# sends a station over the socket; it has no PipeWire stream while idle.
+# --no-config: nothing from a config file. --ytdl=no: no youtube-dl lookups.
+# Volume fixed at 100 (= 1.0 in PipeWire); the amplifier sets the level.
+# Reconnect after network errors, a few seconds of cache.
+[Unit]
+Description=mpv (webradio)
+After=pipewire.service wireplumber.service pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/bin/mpv --no-config --idle=yes --no-video --no-terminal \
+  --input-ipc-server=%t/mpv.sock --ao=pipewire --ytdl=no \
+  --volume=100 --volume-max=100 --replaygain=no \
+  --cache=yes --demuxer-max-bytes=4MiB --network-timeout=15 \
+  --stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=30
+# The socket is created with these rights: 600, only takefive.
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

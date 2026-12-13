@@ -44,6 +44,7 @@ fi
 packages=(
   pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber
   pulseaudio-utils rtkit dbus-user-session alsa-utils avahi-daemon curl
+  mpv
   "$@"
 )
 [ -f "$BUNDLE/packages" ] && mapfile -t -O "${#packages[@]}" packages < <(grep -v '^$' "$BUNDLE/packages")
@@ -313,6 +314,7 @@ declare -A program=(
   [soloist-update.timer]=/usr/local/lib/takefive/soloist-update
   [shairport-sync.service]=/usr/local/bin/shairport-sync
   [takefive.service]=/usr/local/bin/takefive
+  [mpv.service]=/usr/bin/mpv
 )
 # A masked unit is off on purpose (for example pibuz in the test VM while the
 # Pi holds the Qobuz account) and stays as it is.

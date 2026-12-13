@@ -35,6 +35,8 @@ pub enum Source {
     Soloist,
     /// AirPlay 2
     Airplay,
+    /// Webradio through mpv
+    Webradio,
 }
 
 /// A source's output stream in PipeWire, as the PipeWire module found it.

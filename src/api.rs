@@ -1,6 +1,11 @@
 //! The local interface of the core: `GET /api/state` and the same state as
 //! server-sent events on `/api/events`. Later the web UI hangs off it.
 //!
+//! Webradio: `GET /api/stations` lists the stations, `POST
+//! /api/webradio/play/{id}` starts one, `POST /api/webradio/stop` stops it.
+//! Starting a station is a user action passed on to mpv; the state machine
+//! decides about the DAC once the stream shows up (`webradio`).
+//!
 //! The device trusts the home network, so there is no login. What protects it
 //! from web pages in some browser on the LAN is the check of `Host` and
 //! `Origin` on every request (README, "Sicherheit"):
@@ -21,12 +26,12 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::extract::{Request, State as Shared};
+use axum::extract::{Path, Request, State as Shared};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use futures_util::stream::{self, Stream};
 use log::{debug, error, info, warn};
 use serde::Serialize;
@@ -34,6 +39,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::state::{Route, Source};
+use crate::webradio::{self, Radio, Station};
 
 /// What the interface shows. The main loop publishes a new one whenever it
 /// changes.
@@ -48,6 +54,15 @@ pub struct State {
     pub dac: Option<String>,
     /// Sources whose stream is running.
     pub playing: Vec<Source>,
+    /// What mpv plays, if anything.
+    pub webradio: Option<Radio>,
+}
+
+/// What the interface needs to start and stop webradio.
+#[derive(Debug, Clone)]
+pub struct WebradioCtl {
+    pub socket: String,
+    pub stations: Arc<Vec<Station>>,
 }
 
 #[derive(Clone)]
@@ -55,14 +70,16 @@ struct Ctx {
     state: watch::Receiver<State>,
     hostname: String,
     reported: Arc<Reported>,
+    webradio: Option<WebradioCtl>,
 }
 
 impl Ctx {
-    fn new(state: watch::Receiver<State>, hostname: String) -> Self {
+    fn new(state: watch::Receiver<State>, hostname: String, webradio: Option<WebradioCtl>) -> Self {
         Ctx {
             state,
             hostname,
             reported: Arc::default(),
+            webradio,
         }
     }
 }
@@ -86,8 +103,14 @@ impl Reported {
 }
 
 /// Serves the interface on `listen` until the program ends. A failed bind is
-/// logged; the core keeps playing without the interface.
-pub async fn serve(listen: String, hostname: String, state: watch::Receiver<State>) {
+/// logged; the core keeps playing without the interface. `webradio` is
+/// `None` when webradio is off.
+pub async fn serve(
+    listen: String,
+    hostname: String,
+    state: watch::Receiver<State>,
+    webradio: Option<WebradioCtl>,
+) {
     let listener = match TcpListener::bind(&listen).await {
         Ok(l) => l,
         Err(e) => {
@@ -96,7 +119,8 @@ pub async fn serve(listen: String, hostname: String, state: watch::Receiver<Stat
         }
     };
     info!("local interface on {listen}");
-    if let Err(e) = axum::serve(listener, router(Ctx::new(state, hostname))).await {
+    let ctx = Ctx::new(state, hostname, webradio);
+    if let Err(e) = axum::serve(listener, router(ctx)).await {
         error!("local interface: {e}");
     }
 }
@@ -105,12 +129,64 @@ fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/api/state", get(get_state))
         .route("/api/events", get(events))
+        .route("/api/stations", get(stations))
+        .route("/api/webradio/play/{id}", post(play))
+        .route("/api/webradio/stop", post(stop))
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
         .with_state(ctx)
 }
 
 async fn get_state(Shared(ctx): Shared<Ctx>) -> Json<State> {
     Json(ctx.state.borrow().clone())
+}
+
+#[derive(Serialize)]
+struct StationEntry<'a> {
+    id: usize,
+    name: &'a str,
+}
+
+/// The stations by position; empty when webradio is off.
+async fn stations(Shared(ctx): Shared<Ctx>) -> Response {
+    let list = ctx
+        .webradio
+        .as_ref()
+        .map(|w| w.stations.as_slice())
+        .unwrap_or_default();
+    let entries: Vec<StationEntry> = (list.iter().enumerate())
+        .map(|(id, s)| StationEntry { id, name: &s.name })
+        .collect();
+    Json(entries).into_response()
+}
+
+async fn play(Shared(ctx): Shared<Ctx>, Path(id): Path<usize>) -> Response {
+    let Some(w) = &ctx.webradio else {
+        return (StatusCode::NOT_FOUND, "webradio is off\n").into_response();
+    };
+    let Some(station) = w.stations.get(id) else {
+        return (StatusCode::NOT_FOUND, "no such station\n").into_response();
+    };
+    info!("webradio: play {}", station.name);
+    let args = serde_json::json!(["loadfile", station.url, "replace"]);
+    mpv_answer(webradio::command(&w.socket, args).await)
+}
+
+async fn stop(Shared(ctx): Shared<Ctx>) -> Response {
+    let Some(w) = &ctx.webradio else {
+        return (StatusCode::NOT_FOUND, "webradio is off\n").into_response();
+    };
+    info!("webradio: stop");
+    mpv_answer(webradio::command(&w.socket, serde_json::json!(["stop"])).await)
+}
+
+fn mpv_answer(result: Result<(), String>) -> Response {
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => {
+            warn!("webradio: {e}");
+            (StatusCode::BAD_GATEWAY, "mpv did not take the command\n").into_response()
+        }
+    }
 }
 
 /// The current state at once, then every change. Keep-alive comments every
@@ -290,7 +366,7 @@ mod tests {
         let (_tx, rx) = watch::channel(state);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, HOST.into());
+        let ctx = Ctx::new(rx, HOST.into(), None);
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let ok = request(&addr, "GET /api/state HTTP/1.1\r\nHost: takefive.local\r\n").await;
@@ -317,11 +393,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn webradio_play_and_stop() {
+        use tokio::io::AsyncBufReadExt;
+        let dir = std::env::temp_dir().join(format!("tf-api-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("mpv.sock");
+        let _ = std::fs::remove_file(&socket);
+        // A fake mpv that answers two commands and reports what it got.
+        let mpv = tokio::net::UnixListener::bind(&socket).unwrap();
+        let fake = tokio::spawn(async move {
+            let mut got = Vec::new();
+            for _ in 0..2 {
+                let (stream, _) = mpv.accept().await.unwrap();
+                let (read, mut write) = stream.into_split();
+                let mut lines = tokio::io::BufReader::new(read).lines();
+                let request: serde_json::Value =
+                    serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+                let reply =
+                    serde_json::json!({"request_id": request["request_id"], "error": "success"});
+                write
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .await
+                    .unwrap();
+                got.push(request["command"].clone());
+            }
+            got
+        });
+        let ctl = WebradioCtl {
+            socket: socket.to_str().unwrap().into(),
+            stations: Arc::new(vec![Station {
+                name: "Deutschlandfunk".into(),
+                url: "https://example.org/dlf.mp3".into(),
+            }]),
+        };
+        let (_tx, rx) = watch::channel(State::default());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let ctx = Ctx::new(rx, HOST.into(), Some(ctl));
+        tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
+
+        let list = request(&addr, "GET /api/stations HTTP/1.1\r\nHost: localhost\r\n").await;
+        assert!(
+            list.contains(r#"[{"id":0,"name":"Deutschlandfunk"}]"#),
+            "{list}"
+        );
+        let post = |path: &str| {
+            format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n")
+        };
+        let missing = request(&addr, &post("/api/webradio/play/7")).await;
+        assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
+        let play = request(&addr, &post("/api/webradio/play/0")).await;
+        assert!(play.starts_with("HTTP/1.1 204"), "{play}");
+        let stop = request(&addr, &post("/api/webradio/stop")).await;
+        assert!(stop.starts_with("HTTP/1.1 204"), "{stop}");
+        let got = fake.await.unwrap();
+        assert_eq!(
+            got[0],
+            serde_json::json!(["loadfile", "https://example.org/dlf.mp3", "replace"])
+        );
+        assert_eq!(got[1], serde_json::json!(["stop"]));
+        // A page from elsewhere cannot start a station.
+        let foreign = request(
+            &addr,
+            "POST /api/webradio/play/0 HTTP/1.1\r\nHost: localhost\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n",
+        )
+        .await;
+        assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn events_start_with_the_current_state() {
         let (tx, rx) = watch::channel(State::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, HOST.into());
+        let ctx = Ctx::new(rx, HOST.into(), None);
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();

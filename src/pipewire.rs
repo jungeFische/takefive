@@ -31,6 +31,7 @@ pub fn source_of(binary: &str) -> Option<Source> {
         "pibuz" => Some(Source::Pibuz),
         "soloist" => Some(Source::Soloist),
         "shairport-sync" => Some(Source::Airplay),
+        "mpv" => Some(Source::Webradio),
         _ => None,
     }
 }
@@ -319,7 +320,12 @@ mod tests {
     use crate::graph::tests::{client, sink, stream, targets};
     use serde_json::json;
 
-    const ALL: [Source; 3] = [Source::Pibuz, Source::Soloist, Source::Airplay];
+    const ALL: [Source; 4] = [
+        Source::Pibuz,
+        Source::Soloist,
+        Source::Airplay,
+        Source::Webradio,
+    ];
     const DAC: &str = "alsa_output.usb-MISSION.pro-output-0";
 
     fn graph(batch: Vec<Value>) -> Graph {

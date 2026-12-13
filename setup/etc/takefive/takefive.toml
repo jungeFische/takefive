@@ -23,3 +23,10 @@ ws = "ws://127.0.0.1:9876"
 
 [sources.airplay]
 enabled = true
+
+[sources.webradio]
+enabled = true
+# mpv's command socket. Empty: mpv.sock in $XDG_RUNTIME_DIR (mpv.service).
+socket = ""
+# The station list; install.sh copies it from the repository.
+stations = "/etc/takefive/stations.toml"

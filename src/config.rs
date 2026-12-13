@@ -60,6 +60,7 @@ pub struct Sources {
     pub pibuz: Pibuz,
     pub soloist: Soloist,
     pub airplay: Airplay,
+    pub webradio: Webradio,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -105,6 +106,42 @@ pub struct Airplay {
 impl Default for Airplay {
     fn default() -> Self {
         Airplay { enabled: true }
+    }
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Webradio {
+    pub enabled: bool,
+    /// mpv's command socket. Empty: `mpv.sock` in `$XDG_RUNTIME_DIR`, where
+    /// the mpv user service puts it.
+    pub socket: String,
+    /// The station list.
+    pub stations: String,
+}
+
+impl Default for Webradio {
+    fn default() -> Self {
+        Webradio {
+            enabled: true,
+            socket: String::new(),
+            stations: "/etc/takefive/stations.toml".into(),
+        }
+    }
+}
+
+impl Webradio {
+    /// The socket path, with the default filled in.
+    pub fn socket_path(&self) -> String {
+        if !self.socket.is_empty() {
+            return self.socket.clone();
+        }
+        let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| {
+            use std::os::unix::fs::MetadataExt;
+            let uid = std::fs::metadata("/proc/self").map_or(0, |m| m.uid());
+            format!("/run/user/{uid}")
+        });
+        format!("{dir}/mpv.sock")
     }
 }
 
@@ -169,6 +206,8 @@ mod tests {
         assert_eq!(c.audio.dac, "auto");
         assert_eq!(c.audio.park, "takefive-park");
         assert!(c.sources.pibuz.enabled && c.sources.soloist.enabled && c.sources.airplay.enabled);
+        assert!(c.sources.webradio.enabled);
+        assert_eq!(c.sources.webradio.stations, "/etc/takefive/stations.toml");
     }
 
     #[test]
@@ -182,6 +221,13 @@ mod tests {
         let c = parse("[sources.airplay]\nenabled = false\n").unwrap();
         assert!(!c.sources.airplay.enabled);
         assert_eq!(c.sources.pibuz, Pibuz::default());
+    }
+
+    #[test]
+    fn the_socket_can_be_set() {
+        let c = parse("[sources.webradio]\nsocket = \"/tmp/mpv.sock\"\n").unwrap();
+        assert_eq!(c.sources.webradio.socket_path(), "/tmp/mpv.sock");
+        assert!(Webradio::default().socket_path().ends_with("/mpv.sock"));
     }
 
     #[test]

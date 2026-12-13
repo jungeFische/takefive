@@ -10,6 +10,8 @@
 //!   PipeWire through `pw-metadata`. shairport-sync passes it on to the
 //!   sender. `RemoteControl.Available` is not checked: it says `false` even
 //!   when the control works (R3).
+//! - Webradio: `stop` on mpv's socket; a radio stream does not resume
+//!   (`webradio`).
 
 use std::process::Stdio;
 use std::time::Duration;
@@ -45,6 +47,13 @@ pub async fn pause(cfg: &Config, source: Source) {
                     "org.mpris.MediaPlayer2.Player",
                     "Pause",
                 ],
+            )
+            .await
+        }
+        Source::Webradio => {
+            crate::webradio::command(
+                &cfg.sources.webradio.socket_path(),
+                serde_json::json!(["stop"]),
             )
             .await
         }

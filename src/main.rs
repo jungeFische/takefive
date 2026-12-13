@@ -1,7 +1,8 @@
 //! The takefive core as a program: arguments, logging, the main loop.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use std::time::Instant;
 
@@ -11,6 +12,7 @@ use takefive::config::{self, Config};
 use takefive::graph::Graph;
 use takefive::pipewire::{self, Message, Tracker};
 use takefive::state::{Command, Core, Source};
+use takefive::webradio;
 use tokio::sync::{mpsc, watch};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -121,6 +123,7 @@ fn enabled_sources(cfg: &Config) -> Vec<Source> {
         (s.pibuz.enabled, Source::Pibuz),
         (s.soloist.enabled, Source::Soloist),
         (s.airplay.enabled, Source::Airplay),
+        (s.webradio.enabled, Source::Webradio),
     ]
     .into_iter()
     .filter_map(|(on, source)| on.then_some(source))
@@ -139,15 +142,32 @@ async fn run(cfg: &Config) -> ExitCode {
         version: VERSION,
         ..api::State::default()
     });
+    let stations = Arc::new(if enabled.contains(&Source::Webradio) {
+        webradio::load_stations(Path::new(&cfg.sources.webradio.stations))
+    } else {
+        Vec::new()
+    });
+    let webradio_ctl = enabled
+        .contains(&Source::Webradio)
+        .then(|| api::WebradioCtl {
+            socket: cfg.sources.webradio.socket_path(),
+            stations: stations.clone(),
+        });
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
         config::hostname(),
         state_rx,
+        webradio_ctl,
     ));
     let (mpris_tx, mut mpris_rx) = mpsc::channel(8);
     if enabled.contains(&Source::Airplay) {
         takefive::mpris::spawn_watch(mpris_tx);
     }
+    let (radio_tx, mut radio_rx) = mpsc::channel(8);
+    if enabled.contains(&Source::Webradio) {
+        webradio::spawn_watch(cfg.sources.webradio.socket_path(), radio_tx);
+    }
+    let mut radio: Option<webradio::Radio> = None;
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
@@ -167,6 +187,14 @@ async fn run(cfg: &Config) -> ExitCode {
             },
             Some(paused) = mpris_rx.recv() => {
                 tracker.set_paused(Source::Airplay, paused);
+                if !tracker.started() {
+                    continue;
+                }
+            }
+            Some(playing) = radio_rx.recv() => {
+                // Only what the interface shows; the state machine goes by
+                // mpv's stream in PipeWire like for every source.
+                radio = webradio::Radio::from(&playing, &stations);
                 if !tracker.started() {
                     continue;
                 }
@@ -195,6 +223,7 @@ async fn run(cfg: &Config) -> ExitCode {
             route: core.routed(),
             dac: graph.dac(&cfg.audio.dac).map(|s| s.name),
             playing: core.playing(),
+            webradio: radio.clone(),
         };
         state_tx.send_if_modified(|old| {
             let changed = *old != state;

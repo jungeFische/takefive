@@ -1,0 +1,21 @@
+# Webradio stations. install.sh copies this file from the repository on every
+# run; edit it there. The order is the order in the web UI.
+#
+# [[station]]
+# name = "Shown in the web UI"
+# url = "Stream URL; MP3, AAC, Ogg, FLAC or HLS"
+#
+# Each station sees the device's IP address and mpv's user agent (README,
+# "Datenschutz"). For now a few stations as placeholders.
+
+[[station]]
+name = "Deutschlandfunk"
+url = "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3"
+
+[[station]]
+name = "Deutschlandfunk Kultur"
+url = "https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3"
+
+[[station]]
+name = "Deutschlandfunk Nova"
+url = "https://st03.sslstream.dlf.de/dlf/03/128/mp3/stream.mp3"
