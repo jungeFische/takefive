@@ -34,9 +34,12 @@ Arbeit selbst:
 
 ## Sprache
 
-Mit dem Nutzer auf Deutsch sprechen. Die Doku (`README.md` und weitere
-Markdown-Dateien) ist auf Deutsch. Code, Kommentare und Commit-Nachrichten auf
-Englisch.
+Mit dem Nutzer auf Deutsch sprechen. Die Arbeitsdoku (die deutsche
+Langfassung der README, `docs/implement/`, `docs/tests/`, `docs/upstream/`)
+ist auf Deutsch. Englisch sind Code, Kommentare und Commit-Nachrichten und,
+für das öffentliche Repo, die README als Kurzfassung und die
+Benutzeranleitung (`docs/guide/`; Entscheidung vom 13.12.2026, S9.1). Bis
+zur Umstellung in S9.4 ist `README.md` noch die deutsche Langfassung.
 
 ## Geräte
 
