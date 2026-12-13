@@ -20,6 +20,19 @@ anderen: Ob sie spielt, zeigt mpvs Stream in PipeWire.
 | mpv neu gestartet | Der Kern verbindet sich nach spätestens 5 s neu, der nächste Sender startet normal |
 | Fremder `Origin` bei `POST` | 403 (Test im Kern) |
 
+## Auf dem Pi (13.12.2026)
+
+t1000 nach `deploy.sh` (installiert mpv). Qobuz spielte mit 96 kHz,
+Deutschlandfunk Kultur über `POST /api/webradio/play/1` gestartet.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Wechsel Qobuz → Webradio | Kern pausiert pibuz, routet mpv mit 48 kHz. `hw_params` des DAC `S32_LE`, 48000 Hz |
+| Zustand | Name und ICY-Titel nach wenigen Sekunden |
+| `tf-check` | grün, mpv-Stream 1,0, Regler des DAC 127 |
+| Hören | sauber, ohne Aussetzer (Nutzer) |
+| Speicher | mpv im Leerlauf etwa 50 MB, über 3 GB frei. Karte 20 % belegt (vorher 18 %) |
+
 ## mpv
 
 - Im Leerlauf hat mpv keinen Stream in PipeWire, erst beim Abspielen.
