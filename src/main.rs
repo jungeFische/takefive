@@ -1,5 +1,6 @@
 //! The takefive core as a program: arguments, logging, the main loop.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -10,6 +11,8 @@ use log::{debug, error, info, warn};
 use takefive::api;
 use takefive::config::{self, Config};
 use takefive::graph::Graph;
+use takefive::mpris::Mpris;
+use takefive::nowplaying::{self, Now, Track};
 use takefive::pipewire::{self, Message, Tracker};
 use takefive::state::{Command, Core, Source};
 use takefive::webradio;
@@ -168,6 +171,15 @@ async fn run(cfg: &Config) -> ExitCode {
         webradio::spawn_watch(cfg.sources.webradio.socket_path(), radio_tx);
     }
     let mut radio: Option<webradio::Radio> = None;
+    let (track_tx, mut track_rx) = mpsc::channel(8);
+    if enabled.contains(&Source::Pibuz) {
+        nowplaying::spawn_pibuz(cfg.sources.pibuz.api.clone(), track_tx.clone());
+    }
+    if enabled.contains(&Source::Soloist) {
+        nowplaying::spawn_soloist(cfg.sources.soloist.ws.clone(), track_tx.clone());
+    }
+    drop(track_tx);
+    let mut tracks: HashMap<Source, Track> = HashMap::new();
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
@@ -185,8 +197,17 @@ async fn run(cfg: &Config) -> ExitCode {
                 }
                 Some(Message::Batch(batch)) => graph.apply(&batch),
             },
-            Some(paused) = mpris_rx.recv() => {
-                tracker.set_paused(Source::Airplay, paused);
+            Some(event) = mpris_rx.recv() => {
+                match event {
+                    Mpris::Paused(paused) => tracker.set_paused(Source::Airplay, paused),
+                    Mpris::Track(track) => set_track(&mut tracks, Source::Airplay, track),
+                }
+                if !tracker.started() {
+                    continue;
+                }
+            }
+            Some((source, track)) = track_rx.recv() => {
+                set_track(&mut tracks, source, track);
                 if !tracker.started() {
                     continue;
                 }
@@ -224,6 +245,7 @@ async fn run(cfg: &Config) -> ExitCode {
             dac: graph.dac(&cfg.audio.dac).map(|s| s.name),
             playing: core.playing(),
             webradio: radio.clone(),
+            now: now_playing(core.active(), &tracks, radio.as_ref()),
         };
         state_tx.send_if_modified(|old| {
             let changed = *old != state;
@@ -233,6 +255,31 @@ async fn run(cfg: &Config) -> ExitCode {
             changed
         });
     }
+}
+
+fn set_track(tracks: &mut HashMap<Source, Track>, source: Source, track: Option<Track>) {
+    match track {
+        Some(t) => tracks.insert(source, t),
+        None => tracks.remove(&source),
+    };
+}
+
+/// The active source's track. Webradio has only the ICY title; the
+/// station is in `webradio`.
+fn now_playing(
+    active: Option<Source>,
+    tracks: &HashMap<Source, Track>,
+    radio: Option<&webradio::Radio>,
+) -> Option<Now> {
+    let source = active?;
+    let track = match source {
+        Source::Webradio => Track {
+            title: radio?.title.clone(),
+            ..Track::default()
+        },
+        _ => tracks.get(&source)?.clone(),
+    };
+    Some(Now::from(source, &track))
 }
 
 async fn execute(cfg: &Config, graph: &Graph, command: Command) {

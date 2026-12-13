@@ -1,6 +1,10 @@
 //! The local interface of the core: `GET /api/state` and the same state as
 //! server-sent events on `/api/events`. Later the web UI hangs off it.
 //!
+//! `now` in the state is the active source's track; its cover comes from
+//! `GET /api/cover/{id}`, fetched by the core only when asked for, so that
+//! browsers never connect elsewhere (`nowplaying`).
+//!
 //! Webradio: `GET /api/stations` lists the stations, `POST
 //! /api/webradio/play/{id}` starts one, `POST /api/webradio/stop` stops it.
 //! Starting a station is a user action passed on to mpv; the state machine
@@ -38,6 +42,7 @@ use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+use crate::nowplaying::{self, Now};
 use crate::state::{Route, Source};
 use crate::webradio::{self, Radio, Station};
 
@@ -56,6 +61,8 @@ pub struct State {
     pub playing: Vec<Source>,
     /// What mpv plays, if anything.
     pub webradio: Option<Radio>,
+    /// The active source's track, if it reports one.
+    pub now: Option<Now>,
 }
 
 /// What the interface needs to start and stop webradio.
@@ -71,7 +78,11 @@ struct Ctx {
     hostname: String,
     reported: Arc<Reported>,
     webradio: Option<WebradioCtl>,
+    cover: Arc<tokio::sync::Mutex<Option<Cover>>>,
 }
+
+/// The last cover served: id, bytes, content type.
+type Cover = (String, Vec<u8>, &'static str);
 
 impl Ctx {
     fn new(state: watch::Receiver<State>, hostname: String, webradio: Option<WebradioCtl>) -> Self {
@@ -80,6 +91,7 @@ impl Ctx {
             hostname,
             reported: Arc::default(),
             webradio,
+            cover: Arc::default(),
         }
     }
 }
@@ -129,6 +141,7 @@ fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/api/state", get(get_state))
         .route("/api/events", get(events))
+        .route("/api/cover/{id}", get(cover))
         .route("/api/stations", get(stations))
         .route("/api/webradio/play/{id}", post(play))
         .route("/api/webradio/stop", post(stop))
@@ -138,6 +151,39 @@ fn router(ctx: Ctx) -> Router {
 
 async fn get_state(Shared(ctx): Shared<Ctx>) -> Json<State> {
     Json(ctx.state.borrow().clone())
+}
+
+/// The current cover, if `id` names it. Only the latest is kept.
+async fn cover(Shared(ctx): Shared<Ctx>, Path(id): Path<String>) -> Response {
+    let src = ctx
+        .state
+        .borrow()
+        .now
+        .as_ref()
+        .and_then(|n| n.cover_src.clone());
+    let Some(src) = src.filter(|s| nowplaying::cover_id(s) == id) else {
+        return (StatusCode::NOT_FOUND, "no such cover\n").into_response();
+    };
+    let mut cached = ctx.cover.lock().await;
+    if cached.as_ref().is_none_or(|(have, _, _)| *have != id) {
+        match nowplaying::load_cover(&src).await {
+            Ok((bytes, kind)) => *cached = Some((id.clone(), bytes, kind)),
+            Err(e) => {
+                warn!("cover: {e}");
+                return (StatusCode::BAD_GATEWAY, "cover not available\n").into_response();
+            }
+        }
+    }
+    let (_, bytes, kind) = cached.as_ref().expect("filled above");
+    (
+        [
+            (header::CONTENT_TYPE, *kind),
+            // The id changes with the cover.
+            (header::CACHE_CONTROL, "max-age=86400"),
+        ],
+        bytes.clone(),
+    )
+        .into_response()
 }
 
 #[derive(Serialize)]

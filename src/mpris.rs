@@ -8,7 +8,8 @@
 //!
 //! Like `pw-dump --monitor` for PipeWire, a child process does the watching:
 //! `busctl --user monitor --json=short`, one JSON message per line. It is
-//! restarted when it ends.
+//! restarted when it ends. The same signals carry `Metadata`, the track with
+//! its cover (`nowplaying`).
 
 use std::process::Stdio;
 use std::time::Duration;
@@ -19,20 +20,42 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::nowplaying::{self, Track};
+
 pub const SHAIRPORT: &str = "org.mpris.MediaPlayer2.ShairportSync";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 
-/// Watches shairport-sync and sends `true` when it reports `Paused`, `false`
-/// on any other status. Runs until the receiver is gone.
-pub fn spawn_watch(tx: mpsc::Sender<bool>) {
+/// What the watcher reports.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Mpris {
+    /// `true` when shairport-sync reports `Paused`, `false` on any other
+    /// status.
+    Paused(bool),
+    /// The track from `Metadata`.
+    Track(Option<Track>),
+}
+
+/// Watches shairport-sync. Runs until the receiver is gone.
+pub fn spawn_watch(tx: mpsc::Sender<Mpris>) {
     tokio::spawn(async move {
         let mut warned = false;
         loop {
-            // The status before the first change: shairport-sync may already
+            // The state before the first change: shairport-sync may already
             // be paused when the core starts.
-            if let Some(status) = current_status().await
-                && tx.send(status == "Paused").await.is_err()
+            if let Some(status) = get_property("PlaybackStatus").await
+                && tx
+                    .send(Mpris::Paused(status["data"] == "Paused"))
+                    .await
+                    .is_err()
+            {
+                return;
+            }
+            if let Some(metadata) = get_property("Metadata").await
+                && tx
+                    .send(Mpris::Track(nowplaying::from_mpris(&metadata["data"])))
+                    .await
+                    .is_err()
             {
                 return;
             }
@@ -51,7 +74,7 @@ pub fn spawn_watch(tx: mpsc::Sender<bool>) {
 }
 
 /// Runs one `busctl monitor`. `Ok(true)`: the receiver is gone.
-async fn watch(tx: &mpsc::Sender<bool>) -> Result<bool, String> {
+async fn watch(tx: &mpsc::Sender<Mpris>) -> Result<bool, String> {
     let mut child = Command::new("busctl")
         .args(["--user", "monitor", "--json=short", SHAIRPORT])
         .stdin(Stdio::null())
@@ -65,7 +88,14 @@ async fn watch(tx: &mpsc::Sender<bool>) -> Result<bool, String> {
     while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
         if let Some(status) = playback_status(&line) {
             debug!("AirPlay MPRIS status {status}");
-            if tx.send(status == "Paused").await.is_err() {
+            if tx.send(Mpris::Paused(status == "Paused")).await.is_err() {
+                return Ok(true);
+            }
+        }
+        if let Some(metadata) = changed(&line, "Metadata") {
+            let track = nowplaying::from_mpris(&metadata["data"]);
+            debug!("AirPlay track {track:?}");
+            if tx.send(Mpris::Track(track)).await.is_err() {
                 return Ok(true);
             }
         }
@@ -74,8 +104,9 @@ async fn watch(tx: &mpsc::Sender<bool>) -> Result<bool, String> {
     Err(format!("busctl monitor ended: {status}"))
 }
 
-/// `PlaybackStatus` right now, if shairport-sync is on the bus.
-async fn current_status() -> Option<String> {
+/// A property of the player right now (`{"type": …, "data": …}`), if
+/// shairport-sync is on the bus.
+async fn get_property(name: &str) -> Option<Value> {
     let out = Command::new("busctl")
         .args([
             "--user",
@@ -84,7 +115,7 @@ async fn current_status() -> Option<String> {
             SHAIRPORT,
             PATH,
             PLAYER,
-            "PlaybackStatus",
+            name,
         ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -95,14 +126,21 @@ async fn current_status() -> Option<String> {
     if !out.status.success() {
         return None;
     }
-    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
-    v["data"].as_str().map(str::to_string)
+    serde_json::from_slice(&out.stdout).ok()
 }
 
 /// The new `PlaybackStatus` from one line of `busctl monitor --json=short`,
 /// if the line is a `PropertiesChanged` signal of the MPRIS player that
 /// carries it.
 pub fn playback_status(line: &str) -> Option<String> {
+    changed(line, "PlaybackStatus")?["data"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// A property from one line of `busctl monitor --json=short`, if the line is
+/// a `PropertiesChanged` signal of the MPRIS player that carries it.
+fn changed(line: &str, property: &str) -> Option<Value> {
     let m: Value = serde_json::from_str(line).ok()?;
     if m["type"] != "signal" || m["member"] != "PropertiesChanged" || m["path"] != PATH {
         return None;
@@ -111,9 +149,8 @@ pub fn playback_status(line: &str) -> Option<String> {
     if data[0] != PLAYER {
         return None;
     }
-    data[1]["PlaybackStatus"]["data"]
-        .as_str()
-        .map(str::to_string)
+    let value = &data[1][property];
+    (!value.is_null()).then(|| value.clone())
 }
 
 #[cfg(test)]
@@ -153,6 +190,7 @@ mod tests {
         assert_eq!(playback_status(&own), None);
         let metadata = signal(PATH, PLAYER, r#"{"Metadata":{"type":"a{sv}","data":{}}}"#);
         assert_eq!(playback_status(&metadata), None);
+        assert!(changed(&metadata, "Metadata").is_some());
         let call = r#"{"type":"method_call","path":"/org/mpris/MediaPlayer2","member":"Pause"}"#;
         assert_eq!(playback_status(call), None);
         assert_eq!(playback_status("not json"), None);

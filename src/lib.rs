@@ -8,6 +8,7 @@ pub mod api;
 pub mod config;
 pub mod graph;
 pub mod mpris;
+pub mod nowplaying;
 pub mod pipewire;
 pub mod sources;
 pub mod state;
