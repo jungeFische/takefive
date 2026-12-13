@@ -23,6 +23,11 @@
 //!   no `Origin`.
 //!
 //! Requests that change something will only be accepted as POST.
+//!
+//! The web UI is three files built into the program (`src/ui`), served
+//! with a Content-Security-Policy that allows nothing but the device
+//! itself. `POST /api/power/off` and `/reboot` shut down or restart the
+//! device through logind; a polkit rule allows that for `takefive`.
 
 use std::collections::HashSet;
 use std::convert::Infallible;
@@ -141,6 +146,10 @@ fn router(ctx: Ctx) -> Router {
     Router::new()
         .route("/api/state", get(get_state))
         .route("/api/events", get(events))
+        .route("/", get(page))
+        .route("/app.js", get(script))
+        .route("/style.css", get(style))
+        .route("/api/power/{action}", post(power))
         .route("/api/cover/{id}", get(cover))
         .route("/api/stations", get(stations))
         .route("/api/webradio/play/{id}", post(play))
@@ -151,6 +160,55 @@ fn router(ctx: Ctx) -> Router {
 
 async fn get_state(Shared(ctx): Shared<Ctx>) -> Json<State> {
     Json(ctx.state.borrow().clone())
+}
+
+/// Only the device itself: no outside scripts, styles, images or
+/// connections, no framing.
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+fn asset(kind: &'static str, body: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_SECURITY_POLICY, CSP),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn page() -> Response {
+    asset("text/html; charset=utf-8", include_str!("ui/index.html"))
+}
+
+async fn script() -> Response {
+    asset("text/javascript; charset=utf-8", include_str!("ui/app.js"))
+}
+
+async fn style() -> Response {
+    asset("text/css; charset=utf-8", include_str!("ui/style.css"))
+}
+
+/// Shuts down or restarts the device. Answers first, then asks logind a
+/// moment later, so that the answer still gets out.
+async fn power(Path(action): Path<String>) -> Response {
+    let verb = match action.as_str() {
+        "off" => "poweroff",
+        "reboot" => "reboot",
+        _ => return (StatusCode::NOT_FOUND, "off or reboot\n").into_response(),
+    };
+    info!("power: {verb} requested");
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if let Err(e) = crate::sources::run("systemctl", &["--no-ask-password", verb]).await {
+            warn!("power: {verb}: {e}");
+        }
+    });
+    StatusCode::ACCEPTED.into_response()
 }
 
 /// The current cover, if `id` names it. Only the latest is kept.
@@ -436,6 +494,28 @@ mod tests {
         )
         .await;
         assert!(post.starts_with("HTTP/1.1 405"), "{post}");
+
+        let page = request(&addr, "GET / HTTP/1.1\r\nHost: takefive.local\r\n").await;
+        assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+        assert!(
+            page.contains("content-security-policy: default-src 'none'"),
+            "{page}"
+        );
+        assert!(page.contains("<script src=\"/app.js\""), "{page}");
+        for path in ["/app.js", "/style.css"] {
+            let r = request(
+                &addr,
+                &format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n"),
+            )
+            .await;
+            assert!(r.starts_with("HTTP/1.1 200"), "{path}: {r}");
+        }
+        let power = request(
+            &addr,
+            "POST /api/power/explode HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n",
+        )
+        .await;
+        assert!(power.starts_with("HTTP/1.1 404"), "{power}");
     }
 
     #[tokio::test]

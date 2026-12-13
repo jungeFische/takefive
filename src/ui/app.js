@@ -1,0 +1,171 @@
+// takefive: the page talks only to the device. The state arrives over
+// server-sent events; stations, stop and power go out as POST requests.
+"use strict";
+
+const SOURCES = {
+  pibuz: "Qobuz",
+  soloist: "Spotify",
+  airplay: "AirPlay",
+  webradio: "Webradio",
+};
+
+const $ = (id) => document.getElementById(id);
+let stations = [];
+let last = null;
+
+// Calm colours: stations spread around the colour wheel by their place in
+// the list (golden angle), the app sources each with their own.
+const SOURCE_HUES = { pibuz: 200, soloist: 140, airplay: 260, webradio: 20 };
+
+function colour(h) {
+  return `hsl(${Math.round(h) % 360}, 38%, 30%)`;
+}
+
+function stationColour(id) {
+  return colour(20 + id * 137.5);
+}
+
+function text(id, value) {
+  $(id).textContent = value || "";
+}
+
+async function post(path) {
+  const r = await fetch(path, { method: "POST" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+}
+
+function renderStations() {
+  const box = $("stations");
+  box.replaceChildren();
+  stations.forEach((s) => {
+    const b = document.createElement("button");
+    b.className = "station";
+    b.textContent = s.name;
+    b.style.background = stationColour(s.id);
+    b.dataset.id = s.id;
+    b.addEventListener("click", () => {
+      post(`/api/webradio/play/${s.id}`).catch(showError);
+    });
+    box.append(b);
+  });
+  $("radio").hidden = stations.length === 0;
+  if (last) render(last);
+}
+
+function render(state) {
+  last = state;
+  const now = state.now;
+  const radio = state.active === "webradio" ? state.webradio : null;
+
+  text("source", state.active ? SOURCES[state.active] || state.active : "");
+  if (radio) {
+    text("title", radio.name || "Webradio");
+    text("artist", radio.title);
+    text("album", "");
+  } else if (now) {
+    text("title", now.title || SOURCES[now.source]);
+    text("artist", now.artist);
+    text("album", now.album);
+  } else {
+    text("title", state.active ? SOURCES[state.active] : "Es läuft nichts");
+    text("artist", state.active ? "" : "Qobuz, Spotify oder AirPlay aus der App, oder ein Sender");
+    text("album", "");
+  }
+
+  // The cover if there is one, else a tile with the station or source.
+  const img = $("cover");
+  const cover = now && now.cover;
+  if (cover) {
+    if (img.getAttribute("src") !== cover) img.src = cover;
+    img.hidden = false;
+  } else {
+    img.hidden = true;
+    img.removeAttribute("src");
+    const label = radio ? radio.name || "Webradio" : SOURCES[state.active] || "takefive";
+    text("tile", label);
+    let bg = "";
+    if (radio && radio.station !== null) bg = stationColour(radio.station);
+    else if (state.active) bg = colour(SOURCE_HUES[state.active] || 0);
+    $("tile").style.background = bg;
+  }
+
+  $("stop").hidden = state.active !== "webradio";
+  const on = radio && radio.station;
+  document.querySelectorAll(".station").forEach((b) => {
+    b.classList.toggle("on", radio !== null && String(on) === b.dataset.id);
+  });
+  if (!state.dac) {
+    text("status", "Verstärker aus");
+  } else {
+    text("status", "");
+  }
+}
+
+function showError(e) {
+  text("status", "Das hat nicht geklappt");
+  console.warn(e);
+}
+
+// The cover failed to load: fall back to the tile.
+$("cover").addEventListener("error", () => {
+  $("cover").hidden = true;
+});
+
+$("stop").addEventListener("click", () => {
+  post("/api/webradio/stop").catch(showError);
+});
+
+// Power: choose, then confirm.
+const QUESTIONS = {
+  off: "Wirklich ausschalten?",
+  reboot: "Wirklich neu starten?",
+};
+let chosen = null;
+
+function dialog(open) {
+  $("dialog").hidden = !open;
+  $("choices").hidden = false;
+  $("confirm").hidden = true;
+  text("question", "Ausschalten oder neu starten?");
+  chosen = null;
+}
+
+$("power").addEventListener("click", () => dialog(true));
+$("choices").addEventListener("click", (e) => {
+  const action = e.target.dataset && e.target.dataset.action;
+  if (!action) return;
+  if (action === "cancel") return dialog(false);
+  chosen = action;
+  text("question", QUESTIONS[action]);
+  $("choices").hidden = true;
+  $("confirm").hidden = false;
+});
+$("no").addEventListener("click", () => dialog(false));
+$("yes").addEventListener("click", () => {
+  const action = chosen;
+  dialog(false);
+  post(`/api/power/${action}`)
+    .then(() => {
+      text("status", action === "off" ? "Fährt herunter …" : "Startet neu …");
+    })
+    .catch(showError);
+});
+$("dialog").addEventListener("click", (e) => {
+  if (e.target === $("dialog")) dialog(false);
+});
+
+// The device's name in the tab.
+document.title = location.hostname.replace(/\.local\.?$/, "") || "takefive";
+
+fetch("/api/stations")
+  .then((r) => r.json())
+  .then((list) => {
+    stations = list;
+    renderStations();
+  })
+  .catch(showError);
+
+const events = new EventSource("/api/events");
+events.addEventListener("state", (e) => render(JSON.parse(e.data)));
+events.addEventListener("error", () => text("status", "Verbindung unterbrochen …"));
+events.addEventListener("open", () => last && render(last));

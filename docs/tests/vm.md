@@ -90,6 +90,11 @@ Wiederherstellung gespeicherter Lautstärken).
   nach (takefive-fresh am 13.12.2026 um 7½ Stunden, `tar` warnt beim
   Deploy). Abhilfe: `sudo date -s "@$(date +%s)"` vom Mac aus. Der Pi
   bekommt keinen Server vom Netz und nimmt den Debian-Pool.
+- **`soloist ctl` wirkt auf das Spotify-Konto, nicht auf die VM.** Ist
+  t1000 das aktive Gerät, startet `soloist ctl play` in der VM die
+  Wiedergabe auf t1000 (am 13.12.2026 passiert: AirPlay auf t1000 wurde
+  pausiert). In der VM nur benutzen, wenn sie in der Spotify-App als Gerät
+  gewählt ist. Dasselbe gilt für pibuz und Qobuz.
 - Startgrenzen von systemd zählen nach der monotonen Uhr, und die steht
   still, solange die VM pausiert ist (takefive-dev am 13.12.2026: seit dem
   4.12. erst 15 Stunden). `soloist-update` (8 Starts in 6 h) blieb so ab dem

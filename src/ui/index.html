@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>takefive</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+  <section id="now">
+    <div id="art">
+      <img id="cover" alt="" hidden>
+      <div id="tile"></div>
+    </div>
+    <div id="meta">
+      <div id="source"></div>
+      <h1 id="title">…</h1>
+      <p id="artist"></p>
+      <p id="album"></p>
+      <button id="stop" class="action" hidden>Webradio stoppen</button>
+    </div>
+  </section>
+  <section id="radio">
+    <div id="stations"></div>
+  </section>
+  <footer>
+    <span id="status"></span>
+    <button id="power" class="icon" aria-label="Ausschalten oder neu starten">⏻</button>
+  </footer>
+</main>
+<div id="dialog" hidden>
+  <div class="box">
+    <p id="question"></p>
+    <div class="buttons" id="choices">
+      <button class="action" data-action="off">Ausschalten</button>
+      <button class="action" data-action="reboot">Neu starten</button>
+      <button class="action quiet" data-action="cancel">Abbrechen</button>
+    </div>
+    <div class="buttons" id="confirm" hidden>
+      <button class="action danger" id="yes">Ja</button>
+      <button class="action quiet" id="no">Abbrechen</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

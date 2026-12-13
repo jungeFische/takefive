@@ -1,0 +1,14 @@
+// takefive: the web UI may shut down and restart the device (the core runs
+// as "takefive" without a login session). Only these two actions, also
+// while someone is logged in over SSH.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.login1.power-off",
+    "org.freedesktop.login1.power-off-multiple-sessions",
+    "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.reboot-multiple-sessions"
+  ];
+  if (subject.user == "takefive" && allowed.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+});
