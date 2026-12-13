@@ -77,4 +77,20 @@ Eine Unit ohne `PartOf` (shairport-sync im Vorversuch) lief jedes Mal weiter.
 `soloist-update` wurde nicht ausgelöst. Nach dem Absturz spielte Webradio
 wieder: Route auf den neuen Stream (Node 58, 48 kHz).
 
-Auf t1000 mit pibuz noch offen (T8.4.7).
+## Abnahme auf t1000 (T8.4.7)
+
+Am 13.12.2026 nach dem Verteilen von `2cf2ebb`. Qobuz spielte („Teardrop“,
+85 von 330 s), dann um 21:21:46 `systemctl --user restart pipewire.service`.
+
+| | vorher | 8 s und 30 s danach |
+| --- | --- | --- |
+| PipeWire, pibuz, Soloist, shairport-sync, mpv | laufen | alle neu gestartet (neue PID), aktiv |
+| Kern | läuft | läuft weiter (gleiche PID) |
+| Kern-Zustand | `active` pibuz, Route Node 81, `playing` [pibuz] | keine Quelle, keine Route, `playing` [] |
+| pibuz | `is_playing: true` | `is_playing: false`, keine Warteschlange |
+| Qobuz-App (Nutzer) | spielt | zeigt keine Wiedergabe |
+
+pibuz meldete sich mit den gespeicherten Zugangsdaten wieder bei Qobuz
+Connect an. Play in der App spielte wieder (Nutzer). **Bestanden:** Nach einem
+PipeWire-Neustart zeigen App und Kern denselben Zustand, statt stumm
+„weiterzuspielen“.
