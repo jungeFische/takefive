@@ -47,6 +47,27 @@ T3.3.5.
 | Puffer-Unterläufe | keine (vorher 31 an einem Abend, T2.3.4) |
 | Apps | Qobuz findet das Gerät, Wiedergabe startet ohne Eingriff am Pi |
 
+## Band Steering nach dem Start (13.12.2026)
+
+Nach dem Neustart für den Kiosk-Test (19:51) war t1000 5½ Minuten nicht
+erreichbar, die Apps fanden es nicht. Das Journal aller Starts zeigt dasselbe
+Muster: Etwa 10 s nach der Verbindung mit 5 GHz trennt der Router
+(`CTRL-EVENT-DISCONNECTED reason=12`, BSS Transition), der Pi versucht
+2,4 GHz (`44:d9:e7:fd:…`) und wird abgelehnt (`ASSOC-REJECT`), bis er wieder
+auf 5 GHz landet.
+
+| Start | Ablehnungen | bis wieder auf 5 GHz |
+| --- | --- | --- |
+| 5.12., 09:27 | 1 | etwa 1 min |
+| 13.12., 19:24 | 3 | mit Unterbrechungen bis 19:35 |
+| 13.12., 19:51 | 10 | 5½ min |
+| 13.12., 20:00 | 1 | 1½ min |
+
+Mit dem Kiosk hat das nichts zu tun, es kam schon am 5.12. vor. Bisher fiel
+es kaum auf, weil t1000 selten neu startet. **Abhilfe:** Die Verbindung von
+t1000 ist fest auf 5 GHz gelegt (`802-11-wireless.band a`). Prüfen beim
+nächsten Neustart.
+
 ## Offen
 
 - Router-Neustart: Danach wieder in allen drei Apps sichtbar?
