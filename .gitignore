@@ -2,3 +2,6 @@
 .DS_Store
 /build/out/
 __pycache__/
+# Private, local only: device access, keys, home network (CLAUDE.md, "Geräte")
+CLAUDE.local.md
+*.local.env

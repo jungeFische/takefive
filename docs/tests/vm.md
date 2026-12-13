@@ -11,7 +11,7 @@ fehlenden zweiten Pi 4.
 | System | Debian 13.8 „trixie“, Cloud-Image `debian-13-generic-arm64.qcow2` (normaler Kernel mit Sound-Modulen), Kernel 6.12 |
 | Hardware | 4 Kerne, 4 GB, 20 GB Platte, keine Anzeige, serielle Konsole auf `127.0.0.1:4555` (eine zweite VM braucht einen anderen Port: `VM_SERIAL_PORT`) |
 | Netz | Bridged an `en0` (WLAN), Adresse per DHCP, Name `takefive-dev.local` über avahi |
-| Zugang | `ssh -i ~/.ssh/id_ed25519 admin@takefive-dev.local`, `sudo` ohne Passwort |
+| Zugang | `ssh $USER@takefive-dev.local` (Benutzer wie auf dem Mac, Schlüssel aus `VM_KEY`, siehe `scripts/dev.env.example`), `sudo` ohne Passwort |
 | Audio | PipeWire 1.4.2, WirePlumber 0.5.8, Benutzer `takefive` mit linger, `snd-aloop` als DAC-Ersatz |
 
 ## Neu aufsetzen
@@ -19,8 +19,11 @@ fehlenden zweiten Pi 4.
 ```sh
 scripts/vm/create.sh                         # VM in UTM anlegen und starten
 scripts/build.sh                             # pibuz, shairport-sync, nqptp bauen
-scripts/test/provision.sh admin@takefive-dev.local
+scripts/test/provision.sh                    # takefive-dev.local einrichten
 ```
+
+Schlüssel und Domain für die Skripte: `scripts/dev.local.env` (nicht im
+Repo, Vorlage `scripts/dev.env.example`).
 
 - `create.sh` lädt das Cloud-Image, prüft es gegen `SHA512SUMS` und baut ein
   Seed-Image für cloud-init: Hostname, ein Benutzer mit SSH-Schlüssel, keine
@@ -107,7 +110,7 @@ Für Abnahmen von Null an (S3.5) gibt es eine zweite VM neben `takefive-dev`:
 
 ```sh
 VM_NAME=takefive-fresh VM_DIR=~/VMs/takefive-fresh VM_SERIAL_PORT=4556 scripts/vm/create.sh
-scripts/test/provision.sh admin@takefive-fresh.local
+scripts/test/provision.sh $USER@takefive-fresh.local
 ```
 
 Das Abbild aus `~/VMs/takefive-dev` lässt sich vorher hineinkopieren, das

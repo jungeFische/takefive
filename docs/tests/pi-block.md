@@ -22,8 +22,10 @@ statt `install.sh`.
    - Gerät: Raspberry Pi 4. System: „Raspberry Pi OS Lite (64-bit)“ (Trixie).
    - Anpassungen:
      - Hostname `takefive-test`
-     - Benutzer `admin` (ein Passwort verlangt der Imager, gebraucht wird es nicht)
-     - SSH an, „nur Public-Key“, Schlüssel aus `~/.ssh/id_ed25519.pub`
+     - Benutzer `admin` (Beispiel; ein Passwort verlangt der Imager, gebraucht
+       wird es nicht)
+     - SSH an, „nur Public-Key“, der eigene öffentliche Schlüssel
+       (etwa `~/.ssh/id_ed25519.pub`)
      - WLAN mit Land DE
      - Zeitzone Europe/Berlin, Tastatur de
 3. Auf dem Mac `scripts/build.sh` laufen lassen, falls sich etwas geändert hat.

@@ -43,37 +43,25 @@ zur Umstellung in S9.4 ist `README.md` noch die deutsche Langfassung.
 
 ## Geräte
 
-- **Pi „t1000“** (Raspberry Pi 4, `admin@t1000.local`) läuft seit dem
-  4.12.2026 mit der takefive-Karte (vorher Test-Karte „takefive-test“) und ist
-  im täglichen Gebrauch. Die Volumio-Karte ist aufbewahrt (Zugang damals
-  `volumio@t1000.example.org`). Vor Neustarts, Änderungen an der
+Die eigenen Geräte, Zugänge und lokalen Pfade stehen in `CLAUDE.local.md`,
+persönliche Vorgaben der Skripte (SSH-Schlüssel, Domain) in
+`scripts/dev.local.env` (Vorlage `scripts/dev.env.example`). Beide sind
+nicht im Repo. Privates gehört nur dorthin, nie in eingecheckte Dateien; in
+der Doku stehen neutrale Beispiele (Benutzer `admin`, `example.org`).
+
+- **Das Gerät im Alltag:** Vor Neustarts, Änderungen an der
   Boot-Konfiguration, Deinstallationen und allem, was die Wiedergabe
-  unterbricht, fragen. Das gilt auch für das Umstecken der Karte.
-- SSH-Schlüssel: `~/.ssh/id_ed25519`.
+  unterbricht, fragen. Das gilt auch für das Umstecken der Karte. Tests
+  darauf gebündelt und nur nach Absprache.
 - Hardware (Display, Kabel, GPIO) nur bei ausgeschaltetem, stromlosem Gerät
   anschließen oder umstecken lassen.
-- Die x86-VM „volumio-dev“ eignet sich nicht für Audio-Tests mit Soloist (die
-  Emulation bricht das Dekodieren) und hat kein SPI und kein GPIO.
-- Einen zweiten Pi 4 gibt es im Moment nicht. Entwickelt und vorgetestet wird
-  in einer arm64-VM mit Debian Trixie in UTM auf dem Mac (M1, ohne Emulation),
-  mit `snd-aloop` als DAC-Ersatz: `admin@takefive-dev.local`, gleicher
-  SSH-Schlüssel. Anlegen und Einrichten per Skript, siehe `docs/tests/vm.md`.
-  UTM lässt sich über AppleScript steuern (`osascript`). Tests auf dem Pi
-  laufen auf t1000 selbst, gebündelt und nur nach Absprache.
-
-## Bezug zum Volumio-Arbeitsbereich
-
-`~/git/volumio` enthält das bisherige Setup. Daraus wird gelernt, dort wird
-für takefive nichts geändert:
-
-- `~/git/volumio/README.md`: Geräte, bekannte Probleme, Datenschutz-Übersicht
-- `plugins/volumio-pibuz`: pibuz-Anbindung, Lautstärke im Modus `external`,
-  Build-Skript `scripts/build-pibuz.sh` (Vorlage für den arm64-Build)
-- `plugins/volumio-soloist`: Soloist-Anbindung über WebSocket, Lautstärke-Echo,
-  `is_active`, Update-Prüfung in `lib/updater.js`
-- `pibuz/`: Checkout von pibuz (Upstream PhilipVinc/pibuz). **Fremdes Projekt,
-  nicht ändern.** Probleme in takefive lösen, Änderungen an pibuz höchstens als
-  Upstream-Vorschlag beschreiben.
+- Entwickelt und vorgetestet wird in einer arm64-VM mit Debian Trixie in UTM
+  auf dem Mac (ohne Emulation), mit `snd-aloop` als DAC-Ersatz. Anlegen und
+  Einrichten per Skript, siehe `docs/tests/vm.md`. UTM lässt sich über
+  AppleScript steuern (`osascript`).
+- **pibuz ist ein fremdes Projekt** (Upstream PhilipVinc/pibuz): nicht
+  ändern. Probleme in takefive lösen, Änderungen an pibuz höchstens als
+  Upstream-Vorschlag beschreiben (`docs/upstream/pibuz.md`).
 
 ## Arbeitsweise
 

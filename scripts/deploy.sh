@@ -8,6 +8,8 @@
 #
 # sudo on the device may ask for the password (the Imager sets one up); the
 # SSH session gets a terminal for it when this script runs in one.
+# DEPLOY_KEY: the SSH key (default: ssh's own); scripts/dev.local.env may set
+# it (template scripts/dev.env.example).
 # EXTRA_PACKAGES adds packages on top of the programs' runtime packages
 # (used by scripts/test/provision.sh for the test tools).
 #
@@ -16,12 +18,15 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${1:?usage: scripts/deploy.sh [user@]host}"
-KEY="${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}"
+# shellcheck source=/dev/null
+[ -f "$ROOT/scripts/dev.local.env" ] && . "$ROOT/scripts/dev.local.env"
+KEY=()
+[ -n "${DEPLOY_KEY:-}" ] && KEY=(-i "$DEPLOY_KEY")
 # Without a terminal (BatchMode) for everything but install.sh, which may
 # need one for sudo's password.
-SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
-SSH_TTY=(ssh -i "$KEY" "$HOST")
-[ -t 0 ] && SSH_TTY=(ssh -t -i "$KEY" "$HOST")
+SSH=(ssh ${KEY[@]+"${KEY[@]}"} -o BatchMode=yes "$HOST")
+SSH_TTY=(ssh ${KEY[@]+"${KEY[@]}"} "$HOST")
+[ -t 0 ] && SSH_TTY=(ssh -t ${KEY[@]+"${KEY[@]}"} "$HOST")
 
 # The bundle: setup/, bin/, packages, versions.
 stage=$(mktemp -d)

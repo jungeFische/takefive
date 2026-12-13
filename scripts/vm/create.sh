@@ -7,15 +7,22 @@
 #
 # Environment: VM_NAME (takefive-dev), VM_DIR (~/VMs/takefive-dev),
 # VM_USER (your Mac user name), VM_KEY (~/.ssh/id_ed25519.pub),
+# VM_DOMAIN (none; the domain of the VM's fully qualified name),
 # VM_IFACE (the interface of the default route), VM_DISK_MB (20480),
 # VM_SERIAL_PORT (4555; a second VM needs another one).
 # The VM gets a bridged network so phones and apps find it via mDNS.
 set -euo pipefail
 
+# Personal defaults (key, domain): scripts/dev.local.env, template
+# scripts/dev.env.example.
+# shellcheck source=/dev/null
+[ -f "$(dirname "$0")/../dev.local.env" ] && . "$(dirname "$0")/../dev.local.env"
 NAME="${VM_NAME:-takefive-dev}"
 DIR="${VM_DIR:-$HOME/VMs/takefive-dev}"
 USER_NAME="${VM_USER:-$USER}"
 KEY="${VM_KEY:-$HOME/.ssh/id_ed25519.pub}"
+FQDN=""
+[ -n "${VM_DOMAIN:-}" ] && FQDN="fqdn: $NAME.$VM_DOMAIN"
 IFACE="${VM_IFACE:-$(route -n get default | awk '/interface:/ {print $2}')}"
 DISK_MB="${VM_DISK_MB:-20480}"
 SERIAL="${VM_SERIAL_PORT:-4555}"
@@ -45,7 +52,7 @@ EOF
 cat >"$SEED/user-data" <<EOF
 #cloud-config
 hostname: $NAME
-fqdn: $NAME.example.org
+$FQDN
 timezone: Europe/Berlin
 users:
   - name: $USER_NAME

@@ -10,10 +10,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HOST="${1:-$USER@takefive-dev.local}"
-KEY="${TEST_KEY:-$HOME/.ssh/id_ed25519}"
-SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
+# The SSH key as for deploy.sh: DEPLOY_KEY, or scripts/dev.local.env.
+# shellcheck source=/dev/null
+[ -f "$ROOT/scripts/dev.local.env" ] && . "$ROOT/scripts/dev.local.env"
+KEY=()
+[ -n "${DEPLOY_KEY:-}" ] && KEY=(-i "$DEPLOY_KEY")
+SSH=(ssh ${KEY[@]+"${KEY[@]}"} -o BatchMode=yes "$HOST")
 
-EXTRA_PACKAGES="sox python3-numpy" DEPLOY_KEY="$KEY" "$ROOT/scripts/deploy.sh" "$HOST"
+EXTRA_PACKAGES="sox python3-numpy" DEPLOY_KEY="${DEPLOY_KEY:-}" "$ROOT/scripts/deploy.sh" "$HOST"
 
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$ROOT" -cf - tools/bitcheck \
   | "${SSH[@]}" 'rm -rf /tmp/takefive-tools && mkdir -p /tmp/takefive-tools && tar -C /tmp/takefive-tools -xf -'
