@@ -85,12 +85,17 @@ Wiederherstellung gespeicherter Lautstärken).
 - shairport-sync läuft laut seiner Doku in VMs nicht immer gut (R3).
 - `query ip` von UTM erreicht den Gast-Agenten in dieser Konfiguration nicht.
   Die Adresse kommt über mDNS.
+- Uhrzeit: Die VMs nehmen den Zeitserver, den das Netz anbietet (Router,
+  `fd00::…`), und der antwortet nicht. War die VM pausiert, geht die Uhr
+  nach (takefive-fresh am 13.12.2026 um 7½ Stunden, `tar` warnt beim
+  Deploy). Abhilfe: `sudo date -s "@$(date +%s)"` vom Mac aus. Der Pi
+  bekommt keinen Server vom Netz und nimmt den Debian-Pool.
 
 ## Zweite, frische VM
 
 Für Abnahmen von Null an (S3.5) gibt es eine zweite VM neben `takefive-dev`:
 
-```
+```sh
 VM_NAME=takefive-fresh VM_DIR=~/VMs/takefive-fresh VM_SERIAL_PORT=4556 scripts/vm/create.sh
 scripts/test/provision.sh admin@takefive-fresh.local
 ```
@@ -98,4 +103,3 @@ scripts/test/provision.sh admin@takefive-fresh.local
 Das Abbild aus `~/VMs/takefive-dev` lässt sich vorher hineinkopieren, das
 Skript prüft es gegen die Prüfsummen von Debian und lädt es nur neu, wenn es
 nicht passt.
-
