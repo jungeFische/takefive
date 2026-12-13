@@ -263,7 +263,7 @@ done
 # The programs come from deploy.sh (build/out), Soloist from soloist-update.
 # Each part is set up once its program is there. The device name everywhere
 # is the host name: shairport-sync ("%H"), Soloist ("-n %H") and pibuz
-# ("system").
+# (qconnect.device_name). After renaming the host: this script, then reboot.
 if [ -x /usr/local/bin/nqptp ] && ! systemctl is-enabled -q nqptp 2>/dev/null; then
   systemctl enable -q --now nqptp
   changed "nqptp enabled"
@@ -290,7 +290,9 @@ if [ -x /usr/local/bin/pibuz ]; then
   pibuz_set audio.cache_to_disk false
   # The amplifier sets the level; the app's slider changes nothing.
   pibuz_set qconnect.volume_mode external
-  pibuz_set qconnect.device_name system
+  # The name in the Qobuz app is the host name, like the other sources.
+  # "system" would mean pibuz's default, "Pibuz (<host name>)".
+  pibuz_set qconnect.device_name "$(hostname)"
 fi
 
 # Soloist: /opt/soloist belongs to takefive, so soloist-update can swap the

@@ -9,7 +9,11 @@ den 5.12.2026 mit dem Stand vor dem Deploy, dann acht Tage (5. bis
 **Bestanden**, mit einer Abhilfe. Das WLAN ist stabil, das Gerät bleibt in
 allen Apps sichtbar. avahi benannte sich vor dem Deploy in
 `takefive-test-2.local` um. Mit avahi nur über IPv4 (T3.3.5) passierte das in
-acht Tagen nicht mehr. Ein Neustart des Routers ist noch nicht geprüft.
+acht Tagen nicht mehr. Das ist aber noch kein Beleg für die Abhilfe: In
+dieser Zeit meldete pibuz nicht den Hostnamen, sondern
+`Pibuz-takefive-test.local` (T3.3.4). Seit dem 13.12.2026 heißt das Gerät
+`t1000`, und pibuz meldet wieder genau diesen Namen. Ein Neustart des
+Routers ist noch nicht geprüft.
 
 ## Über Nacht, Stand vor dem Deploy
 
@@ -38,7 +42,7 @@ T3.3.5.
 | Prüfung | Ergebnis |
 | --- | --- |
 | WLAN | Stromsparmodus aus, 5 GHz, −55 dBm. Getrennt nur beim ersten Verbinden nach dem Start |
-| avahi | `takefive-test.local`, kein Namenskonflikt |
+| avahi | `takefive-test.local`, kein Namenskonflikt (pibuz meldete einen anderen Host, siehe oben) |
 | Wiedergabe | Qobuz mit 44,1, 96 und 192 kHz, AirPlay, an mehreren Tagen |
 | Puffer-Unterläufe | keine (vorher 31 an einem Abend, T2.3.4) |
 | Apps | Qobuz findet das Gerät, Wiedergabe startet ohne Eingriff am Pi |

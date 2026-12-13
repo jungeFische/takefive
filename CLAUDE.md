@@ -40,10 +40,12 @@ Englisch.
 
 ## Geräte
 
-- **Pi „t1000“** (Raspberry Pi 4, `volumio@t1000.example.org`) läuft noch mit
-  Volumio und ist im täglichen Gebrauch. Vor Neustarts, Änderungen an der
+- **Pi „t1000“** (Raspberry Pi 4, `admin@t1000.local`) läuft seit dem
+  4.12.2026 mit der takefive-Karte (vorher Test-Karte „takefive-test“) und ist
+  im täglichen Gebrauch. Die Volumio-Karte ist aufbewahrt (Zugang damals
+  `volumio@t1000.example.org`). Vor Neustarts, Änderungen an der
   Boot-Konfiguration, Deinstallationen und allem, was die Wiedergabe
-  unterbricht, fragen. Das gilt auch für das Umstecken auf eine Test-SD-Karte.
+  unterbricht, fragen. Das gilt auch für das Umstecken der Karte.
 - SSH-Schlüssel: `~/.ssh/id_ed25519`.
 - Hardware (Display, Kabel, GPIO) nur bei ausgeschaltetem, stromlosem Gerät
   anschließen oder umstecken lassen.
@@ -54,7 +56,7 @@ Englisch.
   mit `snd-aloop` als DAC-Ersatz: `admin@takefive-dev.local`, gleicher
   SSH-Schlüssel. Anlegen und Einrichten per Skript, siehe `docs/tests/vm.md`.
   UTM lässt sich über AppleScript steuern (`osascript`). Tests auf dem Pi
-  laufen mit einer Test-SD-Karte in t1000, gebündelt und nur nach Absprache.
+  laufen auf t1000 selbst, gebündelt und nur nach Absprache.
 
 ## Bezug zum Volumio-Arbeitsbereich
 
