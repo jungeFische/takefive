@@ -59,3 +59,22 @@ und blieb dort stehen; der nächste Titel kam nicht. Im Log von pibuz steht
 dazu nichts. Der Kern zeigt richtig „nichts spielt“, die Qobuz-App aber
 Wiedergabe. Hinweis an pibuz: [upstream/pibuz.md](../upstream/pibuz.md),
 Abschnitt 6. Neue Task T8.4.6.
+
+## Nachtrag: Quellen mit PipeWire neu starten (T8.4.6)
+
+Damit keine Quelle stumm „weiterspielt“, haben die Units von pibuz, Soloist,
+shairport-sync und mpv `PartOf=pipewire.service`. In der VM
+(`takefive-dev`, systemd 257 wie auf t1000) am 13.12.2026 geprüft, pibuz
+ist dort maskiert. `pipewire.service` hat `Restart=on-failure`.
+
+| Auslöser | PipeWire | Soloist, shairport-sync, mpv | Kern |
+| --- | --- | --- | --- |
+| `systemctl --user restart pipewire` | neu | neu gestartet | läuft weiter |
+| `kill -SEGV` (Absturz) | startet selbst neu | neu gestartet | läuft weiter |
+| `kill -9` (nur mpv mit Drop-in) | startet selbst neu | mpv neu gestartet | läuft weiter |
+
+Eine Unit ohne `PartOf` (shairport-sync im Vorversuch) lief jedes Mal weiter.
+`soloist-update` wurde nicht ausgelöst. Nach dem Absturz spielte Webradio
+wieder: Route auf den neuen Stream (Node 58, 48 kHz).
+
+Auf t1000 mit pibuz noch offen (T8.4.7).

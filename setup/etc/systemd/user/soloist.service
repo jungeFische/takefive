@@ -2,6 +2,10 @@
 [Unit]
 Description=Spotify Soloist (Spotify Connect receiver)
 After=pipewire.service wireplumber.service pipewire-pulse.service
+# Restarted with PipeWire, also after a crash: no stream survives a
+# PipeWire restart, and pibuz does not notice; it goes on "playing" in
+# silence (T8.4.6). A stop of PipeWire stops this unit too.
+PartOf=pipewire.service
 # 10 = build expired: fetch a new one, which also starts Soloist again.
 OnFailure=soloist-update.service
 
