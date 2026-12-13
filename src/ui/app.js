@@ -72,21 +72,22 @@ function render(state) {
     text("album", "");
   }
 
-  // The cover if there is one, else a tile with the station or source.
+  // The tile with the station or source always lies underneath; the cover,
+  // if there is one, covers it once it has loaded.
+  const label = radio ? radio.name || "Webradio" : SOURCES[state.active] || "takefive";
+  text("tile", label);
+  let bg = "";
+  if (radio && radio.station !== null) bg = stationColour(radio.station);
+  else if (state.active) bg = colour(SOURCE_HUES[state.active] || 0);
+  $("tile").style.background = bg;
   const img = $("cover");
   const cover = now && now.cover;
-  if (cover) {
-    if (img.getAttribute("src") !== cover) img.src = cover;
-    img.hidden = false;
-  } else {
+  if (!cover) {
     img.hidden = true;
     img.removeAttribute("src");
-    const label = radio ? radio.name || "Webradio" : SOURCES[state.active] || "takefive";
-    text("tile", label);
-    let bg = "";
-    if (radio && radio.station !== null) bg = stationColour(radio.station);
-    else if (state.active) bg = colour(SOURCE_HUES[state.active] || 0);
-    $("tile").style.background = bg;
+  } else if (img.getAttribute("src") !== cover) {
+    img.hidden = true;
+    img.src = cover;
   }
 
   $("stop").hidden = state.active !== "webradio";
@@ -106,7 +107,10 @@ function showError(e) {
   console.warn(e);
 }
 
-// The cover failed to load: fall back to the tile.
+// Show the cover once it is there; if it fails, the tile stays.
+$("cover").addEventListener("load", () => {
+  $("cover").hidden = false;
+});
 $("cover").addEventListener("error", () => {
   $("cover").hidden = true;
 });
