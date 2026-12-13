@@ -391,6 +391,11 @@ if [ "${#restart_user[@]}" -gt 0 ]; then
   T systemctl --user try-restart "${!restart_user[@]}"
   echo "  restarted (if running): ${!restart_user[*]}"
 fi
+# The web UI is built into the core: after a new core the kiosk loads the
+# page again, or it keeps showing the old one. Only now, after the core.
+if [ -n "${restart_user[takefive.service]:-}" ] && systemctl -q is-active kiosk.service; then
+  systemctl try-restart --no-block kiosk.service && echo "  restarted: kiosk.service"
+fi
 
 # --- Summary ---------------------------------------------------------------
 if [ "${#changes[@]}" = 0 ]; then
