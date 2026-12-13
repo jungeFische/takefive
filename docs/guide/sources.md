@@ -21,16 +21,25 @@ needs your own API key:
 1. In the Spotify for Developers dashboard, create a "Spotify Soloist API
    Key". This needs Spotify Premium and accepting the Spotify Developer
    Terms. Keep the key private.
-2. Store it on the player. Log in with `ssh admin@player.local` and run:
+2. Store it on the player. Either put it on your computer as described in
+   [Setting up](setup.md#4-optional-your-soloist-api-key) and run
+   `scripts/deploy.sh` again, or log in with `ssh admin@player.local` and
+   run:
 
    ```sh
+   T="sudo -u takefive XDG_RUNTIME_DIR=/run/user/$(id -u takefive)"
    read -rs KEY    # paste the key, press Enter; nothing is shown
-   printf '%s\n' "$KEY" | sudo -u takefive sh -c 'umask 077; /opt/soloist/soloist setup-api-key'
+   $T systemctl --user stop soloist    # a running Soloist locks its data
+   printf '%s\n' "$KEY" | $T sh -c 'umask 077; /opt/soloist/soloist setup-api-key'
    unset KEY
-   sudo -u takefive XDG_RUNTIME_DIR=/run/user/$(id -u takefive) systemctl --user restart soloist
+   $T systemctl --user start soloist
    ```
 
    The key never appears on the command line or in the shell history.
+   `deploy.sh` stores a key only if the player has none yet. To replace
+   one, first remove the stored one with
+   `sudo rm /home/takefive/.local/share/soloist/credentials/api_key`, then
+   use these commands.
 
 Then choose the player in the Spotify app under "Devices". Soloist is not
 part of takefive: the player downloads it from Spotify and checks daily for

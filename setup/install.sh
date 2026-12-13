@@ -7,10 +7,11 @@
 #   sudo setup/install.sh [extra package...]
 #
 # Next to setup/, the bundle may hold bin/ (the programs from build/out),
-# packages (their runtime packages) and versions (what deploy.sh built). The
-# script is idempotent: it only changes what differs and lists what it
-# changed; a second run reports no change. At the end it restarts the
-# services whose program or configuration changed, if they run.
+# packages (their runtime packages), versions (what deploy.sh built) and
+# soloist-api-key (the Soloist API key, mode 600). The script is idempotent:
+# it only changes what differs and lists what it changed; a second run
+# reports no change. At the end it restarts the services whose program or
+# configuration changed, if they run.
 #
 # Works on the Raspberry Pi (Raspberry Pi OS Lite, Trixie) and in the test VM
 # (Debian Trixie); Pi-only parts are marked.
@@ -318,6 +319,23 @@ fi
 if [ ! -x /opt/soloist/soloist ]; then
   T /usr/local/lib/takefive/soloist-update
   changed "Soloist downloaded"
+fi
+# Soloist's API key, if the bundle brings one (deploy.sh) and none is stored
+# yet. It goes to "soloist setup-api-key" on stdin: never shown, never on a
+# command line. A stored key stays; to replace it, see docs/guide/sources.md.
+# A running Soloist locks its data directory, so it stops for this and starts
+# again if it is enabled; on a first setup it does not run yet.
+if [ -s "$BUNDLE/soloist-api-key" ] && [ -x /opt/soloist/soloist ] \
+  && [ ! -f "$home/.local/share/soloist/credentials/api_key" ]; then
+  T systemctl --user stop soloist.service 2>/dev/null || true
+  if T sh -c 'umask 077; /opt/soloist/soloist setup-api-key' >/dev/null <"$BUNDLE/soloist-api-key"; then
+    changed "Soloist API key stored"
+  else
+    echo "install.sh: storing the Soloist API key failed" >&2
+  fi
+  if T systemctl --user -q is-enabled soloist.service 2>/dev/null; then
+    T systemctl --user start soloist.service
+  fi
 fi
 
 declare -A program=(

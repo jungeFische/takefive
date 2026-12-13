@@ -47,8 +47,19 @@ only the core.
 
 ## 4. Optional: your Soloist API key
 
-For Spotify you need your own key; you add it to the player after the
-installation, see [Sources](sources.md#spotify).
+For Spotify, create a key in the Spotify for Developers dashboard under
+"Spotify Soloist API Key" (needs Spotify Premium) and store it on your
+computer:
+
+```sh
+mkdir -p ~/.config/soloist
+read -rs KEY    # paste the key, press Enter; nothing is shown
+(umask 077; printf 'SOLOIST_API_KEY="%s"\n' "$KEY" > ~/.config/soloist/api-key.env)
+unset KEY
+```
+
+The next step stores it on the player if the player has none yet. Keep the
+key private. You can also add it later, see [Sources](sources.md#spotify).
 
 ## 5. Install
 

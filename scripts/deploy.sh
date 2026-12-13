@@ -1,8 +1,9 @@
 #!/bin/bash
 # Brings takefive onto a device (the Pi or the test VM): the programs built
 # by scripts/build.sh, the setup/ directory and the Soloist API key. On the
-# device setup/install.sh then installs what differs and restarts the
-# services whose program or configuration changed.
+# device setup/install.sh then installs what differs, stores the key if none
+# is stored yet, and restarts the services whose program or configuration
+# changed.
 #
 #   scripts/deploy.sh [user@]host
 #
@@ -42,6 +43,14 @@ for dir in "$ROOT"/build/out/*/; do
   printf '%s: %s (sha256 %s)\n' "$name" "$(head -1 "$dir/VERSION")" \
     "$(shasum -a 256 "$dir/bin/$name" | cut -c1-12)" >>"$stage/versions"
 done
+# Soloist's API key, if there is one on this computer
+# (SOLOIST_KEY_FILE, a line SOLOIST_API_KEY="..."). install.sh stores it; the
+# bundle is removed right after. The stage directory is only readable by us.
+keyfile="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
+if [ -f "$keyfile" ]; then
+  (umask 077 && sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$keyfile" >"$stage/soloist-api-key")
+  [ -s "$stage/soloist-api-key" ] || rm -f "$stage/soloist-api-key"
+fi
 # shellcheck disable=SC2086 # a list of package names
 printf '%s\n' ${EXTRA_PACKAGES:-} >>"$stage/packages"
 sort -u -o "$stage/packages" "$stage/packages"
@@ -50,18 +59,6 @@ printf 'repository: %s\n' "$(git -C "$ROOT" describe --always --dirty)" >>"$stag
 echo "deploy to $HOST:"
 sed 's/^/  /' "$stage/versions"
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$stage" -cf - . \
-  | "${SSH[@]}" 'rm -rf /tmp/takefive-deploy && mkdir -p /tmp/takefive-deploy && tar -C /tmp/takefive-deploy -xf -'
+  | "${SSH[@]}" 'rm -rf /tmp/takefive-deploy && mkdir -m 700 /tmp/takefive-deploy && tar -C /tmp/takefive-deploy -xf -'
 # shellcheck disable=SC2016 # $rc is meant for the device's shell
 "${SSH_TTY[@]}" 'sudo /tmp/takefive-deploy/setup/install.sh; rc=$?; rm -rf /tmp/takefive-deploy; exit $rc'
-
-# Soloist's API key, if there is one on the Mac and none on the device yet.
-# It is piped to "soloist setup-api-key" and never shown.
-keyfile="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
-if [ -f "$keyfile" ] \
-  && "${SSH[@]}" 'test -x /opt/soloist/soloist && sudo test ! -f /home/takefive/.local/share/soloist/credentials/api_key'; then
-  sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$keyfile" \
-    | "${SSH[@]}" 'sudo -u takefive sh -c "umask 077; /opt/soloist/soloist setup-api-key"'
-  # shellcheck disable=SC2016 # expanded by the device's shell
-  "${SSH[@]}" 'uid=$(id -u takefive); sudo -u takefive XDG_RUNTIME_DIR=/run/user/$uid systemctl --user restart soloist'
-  echo "Soloist API key stored"
-fi
