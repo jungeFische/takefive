@@ -74,10 +74,11 @@ pub fn from_soloist(event: &Value) -> Option<Track> {
     if !item.is_object() {
         return None;
     }
-    let names: Vec<String> = (item["creators"].as_array().into_iter().flatten())
+    let decorations = &item["decorations"];
+    let names: Vec<String> = (decorations["creators"].as_array().into_iter().flatten())
         .filter_map(|c| text(&c["entity"]["decorations"]["identity"]["name"]))
         .collect();
-    let covers = item["decorations"]["visual_identity"]["cover"].as_array();
+    let covers = decorations["visual_identity"]["cover"].as_array();
     let cover = covers.and_then(|list| {
         ["large", "default", "xlarge", "small"]
             .iter()
@@ -88,9 +89,9 @@ pub fn from_soloist(event: &Value) -> Option<Track> {
             })
     });
     Some(Track {
-        title: text(&item["decorations"]["identity"]["name"]),
+        title: text(&decorations["identity"]["name"]),
         artist: (!names.is_empty()).then(|| names.join(", ")),
-        album: text(&item["parent"]["entity"]["decorations"]["identity"]["name"]),
+        album: text(&decorations["parent"]["entity"]["decorations"]["identity"]["name"]),
         cover,
     })
 }
@@ -388,11 +389,11 @@ mod tests {
                 "visual_identity": {"cover": [
                     {"url": "https://i.scdn.co/image/small", "size": "small"},
                     {"url": "https://i.scdn.co/image/default", "size": "default"},
-                    {"url": "https://i.scdn.co/image/large", "size": "large"}]}},
-            "parent": {"entity": {"decorations": {"identity": {"name": "o\\i"}}}},
-            "creators": [
-                {"entity": {"decorations": {"identity": {"name": "Peter Gabriel"}}}},
-                {"entity": {"decorations": {"identity": {"name": "Tchad Blake"}}}}]}});
+                    {"url": "https://i.scdn.co/image/large", "size": "large"}]},
+                "parent": {"entity": {"decorations": {"identity": {"name": "o\\i"}}}},
+                "creators": [
+                    {"entity": {"decorations": {"identity": {"name": "Peter Gabriel"}}}},
+                    {"entity": {"decorations": {"identity": {"name": "Tchad Blake"}}}}]}}});
         let t = from_soloist(&event).unwrap();
         assert_eq!(t.title.as_deref(), Some("Been Undone - Bright-Side Mix"));
         assert_eq!(t.artist.as_deref(), Some("Peter Gabriel, Tchad Blake"));
