@@ -55,3 +55,17 @@ Einstellungen vertragen sich nicht mit bubblewrap und fehlen deshalb, mit
 
 Für das Schlafen des Displays (S8.3) reicht wahrscheinlich die Gruppe
 `video` statt einer udev-Regel.
+
+## Display schlafen (S8.3)
+
+Auf t1000 am 13.12.2026 nach `install.sh` (`takefive` in der Gruppe `video`)
+und Neustart, zum Testen mit `sleep_after = 30`.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Backlight gefunden | `/sys/class/backlight/10-0045`, beim Start auf 255 |
+| Ohne Wiedergabe | nach 30 s dunkel (`display: dark`) |
+| Wiedergabe beginnt | sofort an (`display: on`) |
+| Berührung im Dunkeln auf eine Senderkachel | Display wacht auf, der Sender startet nicht (Nutzer) |
+
+Danach wieder der Standard von 300 s.

@@ -65,8 +65,10 @@ auf 5 GHz landet.
 
 Mit dem Kiosk hat das nichts zu tun, es kam schon am 5.12. vor. Bisher fiel
 es kaum auf, weil t1000 selten neu startet. **Abhilfe:** Die Verbindung von
-t1000 ist fest auf 5 GHz gelegt (`802-11-wireless.band a`). Prüfen beim
-nächsten Neustart.
+t1000 ist fest auf 5 GHz gelegt (`802-11-wireless.band a`). Beim Neustart um
+20:35 trennte der Router wieder nach 10 s (`reason=12`), der Pi versuchte zwei
+andere 5-GHz-Zugangspunkte, wurde abgelehnt und war nach 2,7 s wieder auf dem
+alten. Erreichbar nach 36 s ab Neustart, danach stabil.
 
 ## Offen
 
