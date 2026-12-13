@@ -22,6 +22,11 @@ BUNDLE="$(dirname "$HERE")"
 export DEBIAN_FRONTEND=noninteractive
 PI=0
 grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null && PI=1
+# A display on the DSI connector (the 7" touch display): then the kiosk.
+KIOSK=0
+if [ "$PI" = 1 ] && grep -qx connected /sys/class/drm/card*-DSI-*/status 2>/dev/null; then
+  KIOSK=1
+fi
 
 changes=()
 changed() { changes+=("$1"); echo "  changed: $1"; }
@@ -47,6 +52,9 @@ packages=(
   mpv
   "$@"
 )
+# The kiosk browser; libgles2 is only a recommendation of cog, but its
+# renderer crashes without it (S8.1).
+[ "$KIOSK" = 1 ] && packages+=(cog libgles2)
 [ -f "$BUNDLE/packages" ] && mapfile -t -O "${#packages[@]}" packages < <(grep -v '^$' "$BUNDLE/packages")
 missing=()
 for p in "${packages[@]}"; do
@@ -354,6 +362,23 @@ if [ "$PI" = 1 ]; then
         changed "Wi-Fi power saving off for $name"
       fi
     done < <(nmcli -t -f NAME,TYPE connection show)
+  fi
+fi
+
+# --- Kiosk on the 7" display (S8.2) -----------------------------------------
+# Only with a display on the DSI connector; a masked unit stays off. Started
+# without waiting: it waits for the core itself. Its own system user, so
+# that the browser sees nothing of takefive.
+if [ "$KIOSK" = 1 ]; then
+  if ! id kiosk >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir /var/lib/kiosk --no-create-home \
+      --shell /usr/sbin/nologin --groups video,render,input kiosk
+    changed "user kiosk"
+  fi
+  state=$(systemctl is-enabled kiosk.service 2>/dev/null || true)
+  if [ "$state" != masked ] && [ "$state" != enabled ]; then
+    systemctl enable -q --now --no-block kiosk.service
+    changed "kiosk.service enabled"
   fi
 fi
 

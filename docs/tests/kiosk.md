@@ -25,11 +25,33 @@ ohne anderen Compositor. Chromium wird nicht gebraucht.
 Das Zeichen ⏻ (U+23FB) fehlt in den Schriften des Pi und erschien als
 Ersatzzeichen. Jetzt ein eingebettetes SVG, unabhängig von Schriften.
 
-## Für den Kiosk-Dienst (S8.2)
+## Kiosk-Dienst (S8.2)
 
-- Der Test lief als `admin`, der in `video`, `render` und `input` ist und ohne
-  Sitzung DRM-Master werden kann, solange kein anderer Compositor läuft.
-- Für den Dienst: eigener Benutzer oder `takefive` mit diesen Gruppen, Start
-  nach dem Kern, `libgles2` und `cog` in `install.sh`.
-- Für das Schlafen des Displays (S8.3) reicht wahrscheinlich die Gruppe
-  `video` statt einer udev-Regel.
+[`kiosk.service`](../../setup/etc/systemd/system/kiosk.service), ein
+System-Dienst unter dem eigenen Benutzer `kiosk` (Gruppen `video`, `render`,
+`input`). `install.sh` legt Benutzer und Pakete nur an, wenn am DSI-Anschluss
+ein Display hängt, und schaltet den Dienst dann ein. Er wartet, bis der Kern
+antwortet.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Dienst läuft | cog, Web- und Netzwerk-Prozess als `kiosk`, Seite geladen |
+| Verbindungen | nur `[::1]:80` |
+| Zugriff auf takefive | `/home/takefive` für `kiosk` verschlossen (Permission denied) |
+| Zweiter Lauf von `install.sh` | „no change“ |
+| VM ohne Display | weder cog noch Benutzer `kiosk`, Dienst aus |
+
+**Zwei Schutzschichten:** WebKits eigene Sandbox (bubblewrap) und die
+Einschränkungen von systemd (`ProtectSystem=strict`, `ProtectHome`,
+`PrivateTmp`, `NoNewPrivileges`, `ProtectKernelModules`,
+`ProtectControlGroups`, nur Unix-, IP- und Netlink-Sockets). Zwei
+Einstellungen vertragen sich nicht mit bubblewrap und fehlen deshalb, mit
+`systemd-run` einzeln geprüft:
+
+- `DynamicUser=` schaltet `RestrictSUIDSGID=` fest ein: „bwrap: Can't open
+  source /etc: Function not implemented“.
+- `ProtectKernelTunables=` überdeckt Teile von `/proc`: „bwrap: Can't mount
+  proc on /proc: Operation not permitted“.
+
+Für das Schlafen des Displays (S8.3) reicht wahrscheinlich die Gruppe
+`video` statt einer udev-Regel.

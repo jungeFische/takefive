@@ -1,0 +1,40 @@
+# The 7" display shows the web UI: cog (WPE WebKit) straight over DRM, no
+# compositor (S8.1). It runs as its own system user "kiosk" (install.sh, in
+# the groups video, render, input): the browser sees the display, the touch
+# screen and the page, nothing of takefive. install.sh enables it only when
+# a display is on the DSI connector.
+#
+# Two layers: WebKit's own sandbox (bubblewrap) and the restrictions below.
+# Left out because they break bubblewrap (tested on the Pi, S8.2):
+# DynamicUser= (implies RestrictSUIDSGID=: "Can't open source /etc") and
+# ProtectKernelTunables= ("Can't mount proc on /proc").
+[Unit]
+Description=Kiosk: web UI on the display (cog)
+After=network.target systemd-user-sessions.service
+StartLimitIntervalSec=10min
+StartLimitBurst=10
+
+[Service]
+User=kiosk
+Group=kiosk
+StateDirectory=kiosk
+RuntimeDirectory=kiosk
+Environment=HOME=/var/lib/kiosk XDG_RUNTIME_DIR=/run/kiosk
+# The core is a user service of takefive and cannot be ordered against;
+# wait until it answers.
+ExecStartPre=/bin/sh -c 'until curl -s -o /dev/null http://localhost/api/state; do sleep 1; done'
+TimeoutStartSec=3min
+ExecStart=/usr/bin/cog --platform=drm --platform-params=renderer=gles http://localhost/
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# libinput finds the touch screen through udev (netlink).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
