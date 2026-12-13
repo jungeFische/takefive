@@ -12,7 +12,7 @@
 //!
 //! The device trusts the home network, so there is no login. What protects it
 //! from web pages in some browser on the LAN is the check of `Host` and
-//! `Origin` on every request (README, "Sicherheit"):
+//! `Origin` on every request (see also SECURITY.md):
 //!
 //! - `Host` must be an IP address, `localhost`, the host name, a `.local`
 //!   name or one of the names listed under `[http] hosts` (a name in the

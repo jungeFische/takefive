@@ -5,9 +5,8 @@
 # name = "Shown in the web UI"
 # url = "Stream URL; MP3, AAC, Ogg, FLAC or HLS"
 #
-# Each station sees the device's IP address and mpv's user agent (README,
-# "Datenschutz"). Bayern 2 is the user's; the Deutschlandfunk stations are
-# placeholders for now.
+# Each station sees the device's IP address and mpv's user agent
+# (docs/guide/privacy.md). Replace the examples with your own stations.
 
 [[station]]
 name = "Bayern 2"

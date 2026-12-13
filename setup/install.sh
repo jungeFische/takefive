@@ -1,8 +1,8 @@
 #!/bin/bash
 # Sets up a takefive device: the base system, device operation and security
-# (README, "Grundsystem", "Gerätebetrieb", "Sicherheit"), the sources and the
-# core. Runs on the device as root, from the bundle scripts/deploy.sh copies
-# there, or from a copy of the repository's setup/ directory:
+# (SECURITY.md), the sources and the core. Runs on the device as root, from
+# the bundle scripts/deploy.sh copies there, or from a copy of the
+# repository's setup/ directory:
 #
 #   sudo setup/install.sh [extra package...]
 #
@@ -190,7 +190,7 @@ if ! systemctl is-enabled -q avahi-daemon; then
   changed "avahi-daemon enabled"
 fi
 
-# --- DAC at 0 dB (README, "Lautstärke"; R1) ---------------------------------
+# --- DAC at 0 dB: the amplifier sets the level (risk test R1) --------------
 # alsa-restore.service would store the mixer at shutdown and restore it at
 # boot, after the udev rule. The rule alone decides: every USB card comes up
 # at 0 dB.

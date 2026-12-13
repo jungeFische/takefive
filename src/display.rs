@@ -1,6 +1,6 @@
 //! The display sleeps: backlight off after a while without playback, on
-//! again when something plays or someone touches the kiosk (README,
-//! "Display schlafen").
+//! again when something plays or someone touches the kiosk
+//! (docs/guide/using.md).
 //!
 //! The decision is plain logic with time passed in (`Sleep`), like the state
 //! machine. Switching the light is one write to `brightness` in

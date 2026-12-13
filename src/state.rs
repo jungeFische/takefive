@@ -1,7 +1,7 @@
 //! The state machine of the core: which source is active and where its stream
 //! goes. Pure logic without I/O: events in, commands out, time passed in.
 //!
-//! The rules (README, "Eine aktive Quelle"):
+//! The rules:
 //!
 //! - **Last one wins.** A source that starts playing becomes active. The
 //!   previous active source is paused if it was still playing.

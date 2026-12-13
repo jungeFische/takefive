@@ -29,7 +29,7 @@ mit `auth_state` und `playback_state`, dann mit `command_result`. Der Kern
 Spielt Spotify auf dem iPhone, meldet `soloist ctl now` „playing“, obwohl
 takefive-dev still ist. Der Zustand in der WebSocket-API beschreibt die
 Wiedergabe des Kontos. Das bestätigt die Entscheidung, die Wiedergabe am
-PipeWire-Stream zu erkennen (README, „Wer spielt, zeigt PipeWire“).
+PipeWire-Stream zu erkennen.
 
 ## Gegentest auf dem Pi (13.12.2026)
 

@@ -9,7 +9,7 @@
 //!   already has.
 //! - Routes: [`apply_route`] parks every stream but the routed one, sets
 //!   `clock.force-rate` to its rate and moves it to the DAC, all with
-//!   `pw-metadata` (README, "Eine aktive Quelle"; risk test R5).
+//!   `pw-metadata` (risk test R5, docs/tests/r5-routing.md).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::BufReader;

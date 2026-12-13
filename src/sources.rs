@@ -1,6 +1,5 @@
 //! Commands to the sources. Whether a source plays, the core sees at its
-//! PipeWire stream (README, "Wer spielt, zeigt PipeWire"); the modules here
-//! only act on their source.
+//! PipeWire stream; the modules here only act on their source.
 //!
 //! - pibuz: `POST /api/playback/pause` on its control API (loopback only).
 //! - Soloist: `{"type":"command","command":"pause"}` on its WebSocket API

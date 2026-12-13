@@ -55,7 +55,7 @@ Pi. Unter Volumio nutzt sie niemand.
 
 Der DAC ist im Verstärker Mission 778X eingebaut. Geregelt wird im Alltag am
 Verstärker, nicht in den Apps. Deshalb läuft der DAC fest auf 0 dB, und der
-Kern regelt keine Lautstärke (README, Abschnitt „Lautstärke“, 3.12.2026).
+Kern regelt keine Lautstärke (Entscheidung vom 3.12.2026).
 
 ## Teil 2 auf dem Pi (S2.2, 4.12.2026)
 

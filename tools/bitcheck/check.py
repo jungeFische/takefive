@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that the audio chain is set up as the README says (S3.2).
+"""Checks that the audio chain is set up for bit-perfect playback (S3.2).
 
     tf-check
 

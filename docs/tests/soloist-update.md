@@ -38,4 +38,4 @@ Krypto-Crates (Ziel 2).
 
 Der Server liefert `Last-Modified` und `ETag`, keine Prüfsumme außer
 `x-amz-checksum-crc32c`. Wie bisher wird nur geprüft, ob die Datei ein
-ELF-Programm ist (README, „Sicherheit“).
+ELF-Programm ist (siehe [SECURITY.md](../../SECURITY.md)).

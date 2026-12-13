@@ -45,8 +45,8 @@ impl Default for Display {
 pub struct Audio {
     /// PipeWire node name of the DAC sink. "auto" takes the first USB sink.
     pub dac: String,
-    /// The silent sink every new stream starts in (see README, "Eine aktive
-    /// Quelle").
+    /// The silent sink every new stream starts in; only the core moves the
+    /// stream of the active source to the DAC.
     pub park: String,
 }
 
@@ -181,7 +181,7 @@ impl Webradio {
 }
 
 /// The host name. It is also the name the apps show: shairport-sync, Soloist
-/// and pibuz all take it (README, "Gerätebetrieb").
+/// and pibuz all take it, so renaming the host renames the device.
 pub fn hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|h| h.trim().to_string())

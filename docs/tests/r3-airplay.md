@@ -33,7 +33,7 @@ PipeWire für den Graphen die Standardrate 48 kHz und rechnet den Stream um.
 Folge für den Aufbau: **Der Kern setzt `clock.force-rate` auf die Rate des
 Streams der aktiven Quelle**, die er aus `pw-dump` liest. Das gilt für alle
 Quellen gleich, und keine Quelle muss die Rate selbst richtig melden. Beim
-Quellenwechsel setzt er den Wert neu (siehe README, „Eine aktive Quelle“).
+Quellenwechsel setzt er den Wert neu (siehe [R5](r5-routing.md)).
 
 Ein Upstream-Hinweis an shairport-sync (`node.rate` beim Verbinden setzen) wäre
 die saubere Lösung. Er ist nicht nötig, weil der Kern die Rate ohnehin setzt.
