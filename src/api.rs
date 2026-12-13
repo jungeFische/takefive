@@ -73,6 +73,9 @@ pub struct State {
     pub webradio: Option<Radio>,
     /// The active source's track, if it reports one.
     pub now: Option<Now>,
+    /// The display is dark (`display`); the kiosk then catches the first
+    /// touch and sends `POST /api/wake`.
+    pub asleep: bool,
 }
 
 /// What the interface needs to start and stop webradio.
@@ -90,6 +93,8 @@ struct Ctx {
     names: Vec<String>,
     reported: Arc<Reported>,
     webradio: Option<WebradioCtl>,
+    /// Touches on the kiosk go to the main loop.
+    wake: Option<tokio::sync::mpsc::Sender<()>>,
     cover: Arc<tokio::sync::Mutex<Option<Cover>>>,
 }
 
@@ -110,6 +115,7 @@ impl Ctx {
                 .collect(),
             reported: Arc::default(),
             webradio,
+            wake: None,
             cover: Arc::default(),
         }
     }
@@ -142,6 +148,7 @@ pub async fn serve(
     names: Vec<String>,
     state: watch::Receiver<State>,
     webradio: Option<WebradioCtl>,
+    wake: tokio::sync::mpsc::Sender<()>,
 ) {
     let listener = match TcpListener::bind(&listen).await {
         Ok(l) => l,
@@ -151,7 +158,8 @@ pub async fn serve(
         }
     };
     info!("local interface on {listen}");
-    let ctx = Ctx::new(state, names, webradio);
+    let mut ctx = Ctx::new(state, names, webradio);
+    ctx.wake = Some(wake);
     if let Err(e) = axum::serve(listener, router(ctx)).await {
         error!("local interface: {e}");
     }
@@ -166,6 +174,7 @@ fn router(ctx: Ctx) -> Router {
         .route("/style.css", get(style))
         .route("/api/qr.svg", get(qr))
         .route("/api/power/{action}", post(power))
+        .route("/api/wake", post(wake))
         .route("/api/cover/{id}", get(cover))
         .route("/api/stations", get(stations))
         .route("/api/webradio/play/{id}", post(play))
@@ -239,6 +248,15 @@ pub fn qr_svg(url: &str) -> Option<String> {
 
 async fn style() -> Response {
     asset("text/css; charset=utf-8", include_str!("ui/style.css"))
+}
+
+/// A touch on the kiosk: wakes the display and counts as activity.
+async fn wake(Shared(ctx): Shared<Ctx>) -> StatusCode {
+    if let Some(tx) = &ctx.wake {
+        // Full means a wake is already on its way.
+        let _ = tx.try_send(());
+    }
+    StatusCode::NO_CONTENT
 }
 
 /// Shuts down or restarts the device. Answers first, then asks logind a
@@ -573,6 +591,12 @@ mod tests {
         )
         .await;
         assert!(power.starts_with("HTTP/1.1 404"), "{power}");
+        let wake = request(
+            &addr,
+            "POST /api/wake HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n",
+        )
+        .await;
+        assert!(wake.starts_with("HTTP/1.1 204"), "{wake}");
     }
 
     #[tokio::test]

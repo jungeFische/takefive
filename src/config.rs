@@ -17,7 +17,27 @@ pub const DEFAULT_PATH: &str = "/etc/takefive/takefive.toml";
 pub struct Config {
     pub audio: Audio,
     pub http: Http,
+    pub display: Display,
     pub sources: Sources,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Display {
+    /// Name under /sys/class/backlight; "auto" takes the first. Without
+    /// one (no display) nothing sleeps.
+    pub backlight: String,
+    /// Seconds without playback before the display goes dark; 0: never.
+    pub sleep_after: u64,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Display {
+            backlight: "auto".into(),
+            sleep_after: 300,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -222,6 +242,10 @@ mod tests {
         assert_eq!(c.audio.park, "takefive-park");
         assert!(c.sources.pibuz.enabled && c.sources.soloist.enabled && c.sources.airplay.enabled);
         assert!(c.sources.webradio.enabled);
+        assert_eq!(
+            (c.display.backlight.as_str(), c.display.sleep_after),
+            ("auto", 300)
+        );
         assert_eq!(c.sources.webradio.stations, "/etc/takefive/stations.toml");
     }
 

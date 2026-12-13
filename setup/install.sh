@@ -221,7 +221,11 @@ fi
 # PipeWire and pibuz's output thread would run at normal priority and drop
 # out under load (T2.3.4). pam_limits applies it when the user manager
 # starts, so a change needs a reboot (or a restart of user@<uid>).
-for group in audio pipewire; do
+# Group video, with the display: the core switches the backlight off and on
+# (/sys/class/backlight/*/brightness belongs to video, S8.3).
+groups=(audio pipewire)
+[ "$KIOSK" = 1 ] && groups+=(video)
+for group in "${groups[@]}"; do
   if ! id -nG takefive | tr ' ' '\n' | grep -qx "$group"; then
     usermod -aG "$group" takefive
     changed "takefive in group $group"

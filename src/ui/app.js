@@ -96,6 +96,8 @@ function render(state) {
   }
 
   // In the kiosk, while nothing plays: the QR code to the web UI.
+  sleeping(KIOSK && state.asleep);
+
   const showQr = KIOSK && idle && state.url;
   if (showQr && !$("qr").getAttribute("src")) $("qr").src = "/api/qr.svg";
   $("qr").hidden = !showQr;
@@ -128,6 +130,34 @@ function render(state) {
   } else {
     text("status", "");
   }
+}
+
+// The display sleeps (kiosk only). The layer stays a moment after waking,
+// so that the end of the waking touch lands on it and not on a button.
+let wakeTimer = null;
+function sleeping(asleep) {
+  clearTimeout(wakeTimer);
+  if (asleep) $("wake").hidden = false;
+  else if (!$("wake").hidden) wakeTimer = setTimeout(() => ($("wake").hidden = true), 600);
+}
+
+// Touches on the kiosk wake the display and count as activity, at most
+// every 20 s while awake.
+let lastWake = 0;
+function wake() {
+  const t = Date.now();
+  if (t - lastWake < 20000 && $("wake").hidden) return;
+  lastWake = t;
+  post("/api/wake").catch(() => {});
+}
+if (KIOSK) {
+  $("wake").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    lastWake = 0;
+    wake();
+  });
+  document.addEventListener("pointerdown", wake, { capture: true, passive: true });
 }
 
 function showError(e) {

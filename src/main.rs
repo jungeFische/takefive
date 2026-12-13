@@ -10,6 +10,7 @@ use std::time::Instant;
 use log::{debug, error, info, warn};
 use takefive::api;
 use takefive::config::{self, Config};
+use takefive::display::{Backlight, Sleep};
 use takefive::graph::Graph;
 use takefive::mpris::Mpris;
 use takefive::nowplaying::{self, Now, Track};
@@ -162,12 +163,20 @@ async fn run(cfg: &Config) -> ExitCode {
         });
     let mut names = vec![name.clone()];
     names.extend(cfg.http.hosts.iter().cloned());
+    let (wake_tx, mut wake_rx) = mpsc::channel(1);
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
         names,
         state_rx,
         webradio_ctl,
+        wake_tx,
     ));
+    let backlight = Backlight::find(&cfg.display.backlight);
+    let mut sleep = Sleep::new(
+        Instant::now(),
+        std::time::Duration::from_secs(cfg.display.sleep_after),
+    );
+    let mut playing = false;
     let (mpris_tx, mut mpris_rx) = mpsc::channel(8);
     if enabled.contains(&Source::Airplay) {
         takefive::mpris::spawn_watch(mpris_tx);
@@ -189,8 +198,28 @@ async fn run(cfg: &Config) -> ExitCode {
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     loop {
+        let deadline = backlight.as_ref().and(sleep.deadline(playing));
         tokio::select! {
             _ = &mut shutdown => return ExitCode::SUCCESS,
+            // The display's time is up; the check below turns it off.
+            _ = async {
+                match deadline {
+                    Some(d) => tokio::time::sleep_until(d.into()).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if !tracker.started() {
+                    continue;
+                }
+            }
+            Some(()) = wake_rx.recv() => {
+                if let (Some(b), Some(asleep)) = (&backlight, sleep.wake(Instant::now())) {
+                    b.set(asleep);
+                }
+                if !tracker.started() {
+                    continue;
+                }
+            }
             msg = rx.recv() => match msg {
                 None => {
                     error!("PipeWire monitor ended");
@@ -244,6 +273,10 @@ async fn run(cfg: &Config) -> ExitCode {
         for command in commands {
             execute(cfg, &graph, command).await;
         }
+        playing = !core.playing().is_empty();
+        if let (Some(b), Some(asleep)) = (&backlight, sleep.update(Instant::now(), playing)) {
+            b.set(asleep);
+        }
         let state = api::State {
             version: VERSION,
             name: name.clone(),
@@ -254,6 +287,7 @@ async fn run(cfg: &Config) -> ExitCode {
             playing: core.playing(),
             webradio: radio.clone(),
             now: now_playing(core.active(), &tracks, radio.as_ref()),
+            asleep: sleep.asleep(),
         };
         state_tx.send_if_modified(|old| {
             let changed = *old != state;

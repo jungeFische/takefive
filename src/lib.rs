@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod config;
+pub mod display;
 pub mod graph;
 pub mod mpris;
 pub mod nowplaying;

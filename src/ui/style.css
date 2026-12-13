@@ -139,6 +139,11 @@ footer .info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   stroke-linecap: round;
 }
 
+/* While the display is dark (kiosk only), a clear layer catches the first
+   touch, so that it wakes the display and starts nothing. */
+#wake { position: fixed; inset: 0; z-index: 20; background: transparent; }
+#wake[hidden] { display: none; }
+
 /* Confirmation, drawn by the page itself: kiosk browsers may not show
    dialogs of their own. */
 #dialog {

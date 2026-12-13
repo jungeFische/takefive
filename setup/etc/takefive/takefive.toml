@@ -17,6 +17,13 @@ listen = "[::]:80"
 # with any other Host are rejected (DNS rebinding).
 hosts = []
 
+[display]
+# The 7" display goes dark after this many seconds without playback and
+# wakes on playback or a touch; 0: never. "auto": the first backlight under
+# /sys/class/backlight; without one nothing sleeps.
+backlight = "auto"
+sleep_after = 300
+
 [sources.pibuz]
 enabled = true
 api = "http://127.0.0.1:8182"
