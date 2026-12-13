@@ -17,7 +17,7 @@ use std::process::{Command as StdCommand, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use log::{debug, info, warn};
+use log::{Level, debug, info, log, warn};
 use serde_json::Value;
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -47,6 +47,7 @@ pub enum Message {
 /// example when PipeWire restarts).
 pub fn spawn_monitor(tx: mpsc::Sender<Message>) {
     thread::spawn(move || {
+        let mut failures = Failures::default();
         loop {
             if tx.blocking_send(Message::Reset).is_err() {
                 return;
@@ -64,6 +65,9 @@ pub fn spawn_monitor(tx: mpsc::Sender<Message>) {
                     {
                         match batch {
                             Ok(b) => {
+                                if failures.recovered() {
+                                    info!("pw-dump runs again");
+                                }
                                 if tx.blocking_send(Message::Batch(b)).is_err() {
                                     let _ = child.kill();
                                     return;
@@ -77,13 +81,37 @@ pub fn spawn_monitor(tx: mpsc::Sender<Message>) {
                     }
                     let _ = child.kill();
                     let _ = child.wait();
-                    warn!("pw-dump ended, restarting");
+                    log!(failures.level(), "pw-dump ended, restarting");
                 }
-                Err(e) => warn!("cannot start pw-dump: {e}"),
+                Err(e) => log!(failures.level(), "cannot start pw-dump: {e}"),
             }
             thread::sleep(Duration::from_secs(1));
         }
     });
+}
+
+/// How failures of `pw-dump` are logged. Without PipeWire it fails every
+/// second, so only the first failure in a row is a warning, the rest go to
+/// debug level until a graph arrives again.
+#[derive(Debug, Default)]
+struct Failures {
+    warned: bool,
+}
+
+impl Failures {
+    /// The level for one more failure.
+    fn level(&mut self) -> Level {
+        if std::mem::replace(&mut self.warned, true) {
+            Level::Debug
+        } else {
+            Level::Warn
+        }
+    }
+
+    /// A graph arrived. True if that ends a run of failures.
+    fn recovered(&mut self) -> bool {
+        std::mem::take(&mut self.warned)
+    }
 }
 
 /// What the main loop has to do after a graph update.
@@ -342,6 +370,21 @@ mod tests {
             client(57, "shairport-sync"),
             client(66, "pibuz"),
         ]
+    }
+
+    #[test]
+    fn only_the_first_failure_in_a_row_warns() {
+        let mut f = Failures::default();
+        // A normal start ends no run of failures.
+        assert!(!f.recovered());
+        // PipeWire restarts: one warning, then quiet while it is gone.
+        assert_eq!(f.level(), Level::Warn);
+        assert_eq!(f.level(), Level::Debug);
+        assert_eq!(f.level(), Level::Debug);
+        // It is back: reported once, and the next outage warns again.
+        assert!(f.recovered());
+        assert!(!f.recovered());
+        assert_eq!(f.level(), Level::Warn);
     }
 
     #[test]
