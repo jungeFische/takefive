@@ -11,8 +11,8 @@ and exits with 1 if any fails. What it checks:
 - the DAC (first USB sink, else the first ALSA sink): profile "Pro Audio" for
   USB, no dither, volumes at 1.0
 - every playback stream at volume 1.0, Soloist's stream locked
-- PipeWire runs for this user only, its data loop (and pibuz's output
-  thread) with realtime priority
+- PipeWire runs for this user only, its data loop (and the one in pibuz)
+  with realtime priority
 - the DAC's mixer at 0 dB (USB cards)
 """
 
@@ -107,8 +107,11 @@ for o in nodes:
         check(locked in (True, "true"), "Soloist's stream volume locked")
 
 # Realtime priority for the audio threads (T2.3.4): PipeWire's data loop,
-# and pibuz's output thread if pibuz runs.
-for prog, thread in (("pipewire", "data-loop"), ("pibuz", "cpal_alsa_out")):
+# and the data loop of PipeWire's client library inside pibuz if pibuz runs.
+# pibuz's own writer thread (cpal_alsa_out) stays at normal priority with the
+# PipeWire backend: pibuz 2.8.1 promotes only its direct ALSA writer, and its
+# cpal is built without audio_thread_priority (docs/upstream/pibuz.md).
+for prog, thread in (("pipewire", "data-loop"), ("pibuz", "data-loop")):
     pid = run("pgrep", "-u", str(os.getuid()), "-x", prog).split()
     if not pid:
         continue

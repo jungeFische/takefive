@@ -12,7 +12,10 @@ ExecStart=/usr/local/bin/pibuz run
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true
-# Lets pibuz's writer thread ask for SCHED_FIFO (audio.writer_rt_priority).
+# Caps realtime priority below PipeWire's (88): the data loop of PipeWire's
+# client library in pibuz runs at SCHED_FIFO 20. pibuz's own writer thread
+# would ask for it too (audio.writer_rt_priority), but only on its direct
+# ALSA output, not with the PipeWire backend (T2.3.4).
 LimitRTPRIO=20
 
 [Install]
