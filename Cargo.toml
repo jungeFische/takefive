@@ -2,7 +2,8 @@
 name = "takefive"
 version = "0.1.0"
 edition = "2024"
-description = "Core of takefive, a lean network player for the Raspberry Pi"
+description = "Core of takefive, a lean, bit-perfect music streamer for the Raspberry Pi"
+repository = "https://github.com/jungeFische/takefive"
 license = "MIT"
 publish = false
 

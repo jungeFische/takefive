@@ -29,6 +29,21 @@ ready-made images are planned.
 Test reports, in German, are in [`docs/tests/`](docs/tests/), for example
 the bit-perfect check of the audio chain.
 
+## Notes
+
+- takefive is not affiliated with Qobuz, Spotify, Apple or Raspberry Pi.
+  All trademarks belong to their owners.
+- pibuz is an unofficial Qobuz Connect client.
+- Soloist is not part of this repository. The device downloads it from
+  Spotify; using it needs your own API key and acceptance of the Spotify
+  Developer Terms.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities
+privately, as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
-MIT for takefive itself. The third-party programs keep their own licenses.
+[MIT](LICENSE) for takefive itself. The third-party programs keep their own
+licenses.

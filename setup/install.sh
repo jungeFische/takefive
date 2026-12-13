@@ -237,7 +237,7 @@ if [ ! -e /var/lib/systemd/linger/takefive ]; then
   changed "linger for takefive"
 fi
 uid=$(id -u takefive)
-for i in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
+for _ in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
 T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
   DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
 home=$(getent passwd takefive | cut -d: -f6)
