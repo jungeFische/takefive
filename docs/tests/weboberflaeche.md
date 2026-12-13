@@ -15,6 +15,8 @@ auf dem iPhone.
 | Neustart aus der Oberfläche | Pi startet neu (19:24), alle Dienste wieder da |
 | 800×480 und 390×844 | Cover, Titel und Kacheln ohne Scrollen (Bildschirmfotos) |
 | `http://t1000.example.org/` | zuerst 403, nach `[http] hosts` 200 |
+| Zwei Geräte gleichzeitig (Handy und Mac) | klappt, beide folgen dem Zustand über SSE |
+| Ausschalten | nicht ausgelöst (Entscheidung des Nutzers): Danach müsste der Strom ab- und angesteckt werden. Gleicher Weg wie der Neustart (logind, polkit), logind meldet für `takefive` `CanPowerOff` „yes“ |
 
 ## Name im eigenen DNS
 
@@ -34,7 +36,6 @@ fremder Name wie `t1000.evil.example` weiter 403.
   Load-Ereignis, bevor die Seite das Cover anfordert, und rendert mindestens
   500 px breit. Daher `tools/ui/shot.py` über das DevTools-Protokoll.
 
-## Offen
+## Urteil
 
-- Zwei Geräte gleichzeitig.
-- Ausschalten (nicht nur Neustart) aus der Oberfläche.
+**Bestanden.** Die Weboberfläche ist im Alltag nutzbar.
