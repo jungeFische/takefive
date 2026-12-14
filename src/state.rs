@@ -17,8 +17,10 @@
 //!   stream. While the active source has no stream yet, everything is parked.
 //! - **Stop from the user.** [`Event::Stop`] (web UI) pauses the active
 //!   source and parks everything; no source is active until one starts
-//!   again. This pause is not one of the core's own: playing again right
-//!   away from the app is a start like any other.
+//!   again. The pause counts as one of the core's own: Soloist's stream
+//!   reports "playing" again for a moment while it is parked, before the
+//!   pause takes effect (t1000, S7.5). Nobody presses play within
+//!   [`DEBOUNCE`].
 //! - **Core or PipeWire restart.** [`Event::Restored`] adopts the route
 //!   PipeWire already has, without pausing anything or changing the route.
 //!   Everything known about the old graph is dropped: after a PipeWire
@@ -163,7 +165,7 @@ impl Core {
                 // buffering would start after all); a pause does no harm.
                 // Parked anyway, in case a source ignores the pause.
                 if let Some(source) = self.active.take() {
-                    out.push(Command::Pause(source));
+                    self.pause(now, source, &mut out);
                 }
             }
         }
@@ -597,14 +599,28 @@ mod tests {
     }
 
     #[test]
-    fn playing_again_right_after_a_stop_is_a_start() {
+    fn the_echo_of_a_stop_does_not_take_the_dac() {
+        // On t1000 (S7.5): Soloist's parked stream reported "playing" again
+        // 60 ms after the stop, before the pause took effect.
+        let mut t = T::new();
+        t.at(0, play(Soloist));
+        t.at(10, found(Soloist, SOLOIST_44));
+        t.at(5000, Event::Stop);
+        t.at(5040, stop(Soloist));
+        assert_eq!(t.at(5100, play(Soloist)), vec![Command::Pause(Soloist)]);
+        assert_eq!(t.core.active(), None);
+        assert_eq!(t.core.routed(), None);
+    }
+
+    #[test]
+    fn playing_again_after_a_stop_is_a_start() {
         let mut t = T::new();
         t.at(0, play(Soloist));
         t.at(10, found(Soloist, SOLOIST_44));
         t.at(5000, Event::Stop);
         t.at(5100, stop(Soloist));
-        // Within DEBOUNCE of the pause, yet not paused again.
-        assert_eq!(t.at(5300, play(Soloist)), vec![route(Soloist, SOLOIST_44)]);
+        // From the app, after DEBOUNCE.
+        assert_eq!(t.at(7000, play(Soloist)), vec![route(Soloist, SOLOIST_44)]);
         assert_eq!(t.core.active(), Some(Soloist));
     }
 }
