@@ -7,8 +7,11 @@ Prozess (`/proc/<pid>/io`) und `fatrace` (Debian-Paket 0.18.0), das als
 vorübergehender Dienst `tf-fatrace` jeden Schreibzugriff nach `/tmp` (im
 Arbeitsspeicher) protokolliert.
 
-**Stand: Zwischenergebnis** nach etwa einer Stunde. Die Aufzeichnung über
-mehrere Tage läuft.
+**Stand: Zwischenergebnis.** Die erste Messung (etwa eine Stunde) führte zu
+Änderungen, die die Schreiblast senken (T10.1.5, siehe unten), danach wurde
+neu gemessen. Die Aufzeichnung über mehrere Tage läuft. Ein unsauberer
+Neustart von t1000 am 14.12.2026 hat die erste Aufzeichnung
+beendet, sie läuft seit 11:53 Uhr neu.
 
 ## Einhängen
 
@@ -26,6 +29,21 @@ mehrere Tage läuft.
 | Qobuz, dann AirPlay spielt (5 min) | 8,2 MB, etwa 1,6 MB/min | 5,2 MB (systemd-journal), dazu 0,4 MB ext4-Journal, 0,2 MB Kiosk-Cache, 0,2 MB pibuz |
 | Spotify spielte (10 min, Stichprobe) | 79 MB | Soloists Audio-Cache (siehe unten) |
 | seit dem Start (4¾ h, mit drei Deploys) | 585 MB | |
+
+Alle Werte oben sind vor den Änderungen gemessen. Danach, am 14.12.2026
+auf t1000, je 5 Minuten:
+
+| Zustand | Karte | vorher | größte Schreiber |
+| --- | --- | --- | --- |
+| Qobuz spielt | 0,87 MB und 1,23 MB, etwa 0,2 MB/min | 1,6 MB/min | systemd-journal 0,2 MB, ext4-Journal 0,03 MB |
+| Spotify spielt | 5,3 MB, etwa 1 MB/min | etwa 8 MB/min | systemd-journal 1,2 MB, Soloist 0,46 MB (Datenbank), ext4-Journal 0,43 MB |
+
+Bei Qobuz schrieb das Journal nur noch 4 Zeilen in 5 Minuten, pibuz'
+Protokolldatei blieb leer. Bei Spotify stammen die meisten der 37
+Journalzeilen von der Messung selbst (SSH-Anmeldung, `sudo`) und von
+avahi. Etwa 3 MB lassen sich keinem laufenden Prozess zuordnen; das soll
+die Aufzeichnung mit `fatrace` klären. Soloists Cache im Arbeitsspeicher
+belegte nach 5 Minuten 28 MB (Grenze 100 MB).
 
 Eine erste Messung im Leerlauf war unbrauchbar: Sie rief `sudo` je Prozess
 auf, und jedes `sudo` schrieb zwei Zeilen ins Journal.
@@ -51,6 +69,17 @@ auf, und jedes `sudo` schrieb zwei Zeilen ins Journal.
   `/var/lib/kiosk/.cache/wpe` (über 100 Dateien in 24 h).
 - Kleinere: systemd-Timer, NetworkManager, `timesync/clock`, WirePlumber
   (`~/.local/state/wireplumber`), cloud-init.
+
+## Änderungen (T10.1.5)
+
+- pibuz läuft mit `RUST_LOG=warn`. Das gilt für das Journal und für die
+  eigene Protokolldatei.
+- Soloist bekommt `-C %t/soloist -z 100`: Der Cache liegt unter
+  `/run/user/<uid>` im Arbeitsspeicher und ist auf 100 MB begrenzt.
+- Der Kiosk bekommt `XDG_CACHE_HOME` und `XDG_DATA_HOME` unter
+  `/run/kiosk` (`RuntimeDirectory`), WebKit schreibt dann nicht mehr auf
+  die Karte.
+- `install.sh` löscht die alten Caches auf der Karte.
 
 ## Offen
 

@@ -320,6 +320,14 @@ if [ ! -x /opt/soloist/soloist ]; then
   T /usr/local/lib/takefive/soloist-update
   changed "Soloist downloaded"
 fi
+# Caches that now live in memory (soloist.service, kiosk.service); the old
+# ones on the SD card go (S10.1).
+for old in "$home/.cache/soloist" /var/lib/kiosk/.cache /var/lib/kiosk/.local/share/wpe; do
+  if [ -d "$old" ]; then
+    rm -rf "$old"
+    changed "removed $old"
+  fi
+done
 # Soloist's API key, if the bundle brings one (deploy.sh) and none is stored
 # yet. It goes to "soloist setup-api-key" on stdin: never shown, never on a
 # command line. A stored key stays; to replace it, see docs/guide/sources.md.

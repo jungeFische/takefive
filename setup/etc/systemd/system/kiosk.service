@@ -20,6 +20,9 @@ Group=kiosk
 StateDirectory=kiosk
 RuntimeDirectory=kiosk
 Environment=HOME=/var/lib/kiosk XDG_RUNTIME_DIR=/run/kiosk
+# WebKit's cache and data in memory: the page needs nothing that lasts, and
+# the cache (covers) would be written to the SD card (S10.1).
+Environment=XDG_CACHE_HOME=/run/kiosk/cache XDG_DATA_HOME=/run/kiosk/data
 # The core is a user service of takefive and cannot be ordered against;
 # wait until it answers.
 ExecStartPre=/bin/sh -c 'until curl -s -o /dev/null http://localhost/api/state; do sleep 1; done'

@@ -12,7 +12,9 @@ OnFailure=soloist-update.service
 [Service]
 # The API key is stored in the data dir (soloist setup-api-key), not on the
 # command line. -i 100: start at full volume; the amplifier sets the level.
-ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100
+# The audio cache in memory (%t, the runtime directory) and at Soloist's
+# smallest size; by default it grows on the SD card without a limit (S10.1).
+ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100 -C %t/soloist -z 100
 UMask=0077
 Restart=on-failure
 RestartSec=5

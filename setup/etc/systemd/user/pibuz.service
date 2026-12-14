@@ -12,6 +12,10 @@ PartOf=pipewire.service
 
 [Service]
 Type=simple
+# Warnings and errors only. At INFO pibuz logs every Qobuz Connect message
+# during playback, about 100 lines a minute, each to the journal and to its
+# own log file: most of what reached the SD card (S10.1).
+Environment=RUST_LOG=warn
 ExecStart=/usr/local/bin/pibuz run
 Restart=on-failure
 RestartSec=10
