@@ -67,6 +67,11 @@ pub struct Http {
     /// Further names the device may be called by, besides its host name and
     /// `.local` names: names in the home network's own DNS.
     pub hosts: Vec<String>,
+    /// Certificate chain and key (PEM) for HTTPS. Empty: HTTP only.
+    pub tls_cert: String,
+    pub tls_key: String,
+    /// Address for HTTPS, used once `tls_cert` is set.
+    pub listen_tls: String,
 }
 
 impl Default for Http {
@@ -74,18 +79,23 @@ impl Default for Http {
         Http {
             listen: "[::]:80".into(),
             hosts: Vec::new(),
+            tls_cert: String::new(),
+            tls_key: String::new(),
+            listen_tls: "[::]:443".into(),
         }
     }
 }
 
 impl Http {
     /// Where phones find the web UI: the first of `hosts`, else
-    /// `<hostname>.local`. The kiosk shows it as a QR code.
-    pub fn ui_url(&self, hostname: &str) -> String {
+    /// `<hostname>.local`; HTTPS if `secure` says a certificate covers the
+    /// name. The kiosk shows it as a QR code.
+    pub fn ui_url(&self, hostname: &str, secure: impl Fn(&str) -> bool) -> String {
         let host = (self.hosts.first())
             .map(|h| h.trim_end_matches('.').to_string())
             .unwrap_or_else(|| format!("{hostname}.local"));
-        format!("http://{host}/")
+        let scheme = if secure(&host) { "https" } else { "http" };
+        format!("{scheme}://{host}/")
     }
 }
 
@@ -265,8 +275,20 @@ mod tests {
     #[test]
     fn ui_url_from_hosts_or_hostname() {
         let c = parse("[http]\nhosts = [\"t1000.example.org\", \"other.example.org\"]\n").unwrap();
-        assert_eq!(c.http.ui_url("t1000"), "http://t1000.example.org/");
-        assert_eq!(Http::default().ui_url("t1000"), "http://t1000.local/");
+        assert_eq!(
+            c.http.ui_url("t1000", |_| false),
+            "http://t1000.example.org/"
+        );
+        assert_eq!(
+            c.http.ui_url("t1000", |h| h == "t1000.example.org"),
+            "https://t1000.example.org/"
+        );
+        assert_eq!(
+            Http::default().ui_url("t1000", |_| false),
+            "http://t1000.local/"
+        );
+        assert!(Http::default().tls_cert.is_empty());
+        assert_eq!(Http::default().listen_tls, "[::]:443");
     }
 
     #[test]

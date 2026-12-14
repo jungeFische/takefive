@@ -19,6 +19,10 @@ takefive trusts the home network it runs in. In short:
   missing or matches that `Host`. This protects against other web pages in a
   browser on the network (CSRF, DNS rebinding). Changes need `POST`. The UI
   sends a Content Security Policy that only allows the device itself.
+- **Optional HTTPS.** With a certificate for a name under `[http] hosts`
+  (`tls_cert`, `tls_key`), the core also answers over HTTPS and redirects
+  requests over HTTP for that name. `localhost`, `.local` names and IP
+  addresses stay with HTTP: no public certificate can cover them.
 - **Local services stay local.** The control interfaces of pibuz and
   Soloist listen on the loopback interface only; mpv's socket is readable
   only by its user.

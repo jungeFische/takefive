@@ -23,11 +23,17 @@
 //!   home network's own DNS). A DNS-rebinding page arrives with its own domain and is rejected.
 //!   `.local` names only resolve through mDNS inside the LAN, and avahi may
 //!   rename the device (`takefive-2.local`), so any of them is accepted.
-//! - `Origin`, if present, must be `http://` plus that same `Host`: only the
-//!   core's own pages may call it from a browser. Tools such as `curl` send
-//!   no `Origin`.
+//! - `Origin`, if present, must be `http://` (or `https://` over HTTPS) plus
+//!   that same `Host`: only the core's own pages may call it from a browser.
+//!   Tools such as `curl` send no `Origin`.
 //!
 //! Requests that change something will only be accepted as POST.
+//!
+//! With a certificate (`tls`) the same interface also answers over HTTPS,
+//! and a request over HTTP for a name the certificate covers is redirected
+//! there (308). `localhost` (the kiosk), `.local` names and IP addresses
+//! stay with HTTP: no public certificate can cover them. No HSTS, so that
+//! those ways keep working.
 //!
 //! The web UI is three files built into the program (`src/ui`), served
 //! with a Content-Security-Policy that allows nothing but the device
@@ -38,14 +44,15 @@ use std::collections::HashSet;
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use axum::Router;
 use axum::extract::{Path, Request, State as Shared};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
+use axum::{Extension, Router};
 use futures_util::stream::{self, Stream};
 use log::{debug, error, info, warn};
 use serde::Serialize;
@@ -54,6 +61,7 @@ use tokio::sync::watch;
 
 use crate::nowplaying::{self, Now};
 use crate::state::{Route, Source};
+use crate::tls::Tls;
 use crate::webradio::{self, Radio, Station};
 
 /// What the interface shows. The main loop publishes a new one whenever it
@@ -109,7 +117,17 @@ struct Ctx {
     /// Requests to the main loop (wake, stop).
     requests: Option<tokio::sync::mpsc::Sender<UiRequest>>,
     cover: Arc<tokio::sync::Mutex<Option<Cover>>>,
+    /// The certificate, if HTTPS is on, and the port it is served on.
+    tls: Option<Arc<Tls>>,
+    https_port: u16,
 }
+
+/// Marks a request that came over HTTPS.
+#[derive(Debug, Clone, Copy)]
+struct Https;
+
+/// Time a client has for the TLS handshake.
+const HANDSHAKE: Duration = Duration::from_secs(10);
 
 /// The last cover served: id, bytes, content type.
 type Cover = (String, Vec<u8>, &'static str);
@@ -130,6 +148,8 @@ impl Ctx {
             webradio,
             requests: None,
             cover: Arc::default(),
+            tls: None,
+            https_port: 443,
         }
     }
 }
@@ -152,16 +172,18 @@ impl Reported {
     }
 }
 
-/// Serves the interface on `listen` until the program ends. A failed bind is
-/// logged; the core keeps playing without the interface. `names` are the
-/// host name and the extra names a request may use as `Host`. `webradio`
-/// is `None` when webradio is off.
+/// Serves the interface on `listen` until the program ends, and over HTTPS
+/// on the address that comes with `tls`. A failed bind is logged; the core
+/// keeps playing without the interface. `names` are the host name and the
+/// extra names a request may use as `Host`. `webradio` is `None` when
+/// webradio is off.
 pub async fn serve(
     listen: String,
     names: Vec<String>,
     state: watch::Receiver<State>,
     webradio: Option<WebradioCtl>,
     requests: tokio::sync::mpsc::Sender<UiRequest>,
+    tls: Option<(String, Arc<Tls>)>,
 ) {
     let listener = match TcpListener::bind(&listen).await {
         Ok(l) => l,
@@ -173,8 +195,59 @@ pub async fn serve(
     info!("local interface on {listen}");
     let mut ctx = Ctx::new(state, names, webradio);
     ctx.requests = Some(requests);
+    if let Some((listen_tls, tls)) = tls {
+        match TcpListener::bind(&listen_tls).await {
+            Ok(l) => {
+                info!("local interface over HTTPS on {listen_tls}");
+                ctx.https_port = l.local_addr().map_or(443, |a| a.port());
+                ctx.tls = Some(tls.clone());
+                let app = router(ctx.clone()).layer(Extension(Https));
+                tokio::spawn(serve_tls(l, tls, app));
+            }
+            Err(e) => error!("local interface: cannot listen on {listen_tls}: {e}; HTTP only"),
+        }
+    }
     if let Err(e) = axum::serve(listener, router(ctx)).await {
         error!("local interface: {e}");
+    }
+}
+
+/// Accepts HTTPS connections and hands each to `app` through hyper, as
+/// `axum::serve` does for HTTP. A failed handshake ends only that
+/// connection.
+async fn serve_tls(listener: TcpListener, tls: Arc<Tls>, app: Router) {
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls.server_config()));
+    loop {
+        let (tcp, peer) = match listener.accept().await {
+            Ok(connection) => connection,
+            Err(e) => {
+                warn!("https: {e}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+        };
+        let (acceptor, app) = (acceptor.clone(), app.clone());
+        tokio::spawn(async move {
+            let stream = match tokio::time::timeout(HANDSHAKE, acceptor.accept(tcp)).await {
+                Ok(Ok(stream)) => stream,
+                Ok(Err(e)) => {
+                    debug!("https: handshake with {peer}: {e}");
+                    return;
+                }
+                Err(_) => {
+                    debug!("https: handshake with {peer} timed out");
+                    return;
+                }
+            };
+            let service = hyper_util::service::TowerToHyperService::new(app);
+            let io = hyper_util::rt::TokioIo::new(stream);
+            if let Err(e) = hyper::server::conn::http1::Builder::new()
+                .serve_connection(io, service)
+                .await
+            {
+                debug!("https: {peer}: {e}");
+            }
+        });
     }
 }
 
@@ -394,14 +467,28 @@ async fn events(Shared(ctx): Shared<Ctx>) -> Sse<impl Stream<Item = Result<Event
     Sse::new(changes).keep_alive(KeepAlive::default())
 }
 
-/// Rejects requests with a foreign `Host` or `Origin` (see module docs).
+/// Rejects requests with a foreign `Host` or `Origin`, and sends requests
+/// over HTTP for a name with a certificate to HTTPS (see module docs).
 async fn guard(Shared(ctx): Shared<Ctx>, request: Request, next: Next) -> Response {
+    let https = request.extensions().get::<Https>().is_some();
     let headers = request.headers();
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     let origin = headers
         .get(header::ORIGIN)
         .map(|v| v.to_str().unwrap_or("?"));
-    if allowed(host, origin, &ctx.names) {
+    if allowed(host, origin, &ctx.names, https) {
+        if !https
+            && let Some(host) = host
+            && ctx.tls.as_ref().is_some_and(|tls| tls.covers(host))
+        {
+            let path = request.uri().path_and_query().map_or("/", |p| p.as_str());
+            let location = https_location(host, path, ctx.https_port);
+            return (
+                StatusCode::PERMANENT_REDIRECT,
+                [(header::LOCATION, location)],
+            )
+                .into_response();
+        }
         return next.run(request).await;
     }
     let what = format!(
@@ -417,17 +504,28 @@ async fn guard(Shared(ctx): Shared<Ctx>, request: Request, next: Next) -> Respon
     (StatusCode::FORBIDDEN, "forbidden\n").into_response()
 }
 
-/// The `Host` and `Origin` check as a pure function.
-pub fn allowed(host: Option<&str>, origin: Option<&str>, names: &[String]) -> bool {
+/// The `Host` and `Origin` check as a pure function. `https`: the request
+/// came over HTTPS, so a browser's `Origin` starts with `https://`.
+pub fn allowed(host: Option<&str>, origin: Option<&str>, names: &[String], https: bool) -> bool {
     let Some(host) = host else { return false };
     if !host_allowed(host, names) {
         return false;
     }
+    let scheme = if https { "https://" } else { "http://" };
     match origin {
         None => true,
         Some(o) => o
-            .strip_prefix("http://")
+            .strip_prefix(scheme)
             .is_some_and(|rest| rest.eq_ignore_ascii_case(host)),
+    }
+}
+
+/// Where a request for `host` and `path` goes on HTTPS.
+fn https_location(host: &str, path: &str, port: u16) -> String {
+    let name = strip_port(host);
+    match port {
+        443 => format!("https://{name}{path}"),
+        _ => format!("https://{name}:{port}{path}"),
     }
 }
 
@@ -452,7 +550,7 @@ fn host_allowed(host: &str, names: &[String]) -> bool {
 }
 
 /// `name:80` → `name`, `[::1]:80` → `[::1]`. A bare IPv6 address has no port.
-fn strip_port(host: &str) -> &str {
+pub(crate) fn strip_port(host: &str) -> &str {
     if host.starts_with('[') {
         return match host.find(']') {
             Some(end) => &host[..=end],
@@ -492,7 +590,7 @@ mod tests {
             "[::1]",
             "[fe80::1]:80",
         ] {
-            assert!(allowed(Some(ok), None, &names()), "{ok} should pass");
+            assert!(allowed(Some(ok), None, &names(), false), "{ok} should pass");
         }
         for bad in [
             "evil.example",
@@ -504,29 +602,197 @@ mod tests {
             "",
             ":80",
         ] {
-            assert!(!allowed(Some(bad), None, &names()), "{bad} should fail");
+            assert!(
+                !allowed(Some(bad), None, &names(), false),
+                "{bad} should fail"
+            );
         }
-        assert!(!allowed(None, None, &names()));
+        assert!(!allowed(None, None, &names(), false));
         // Names from the configuration, and only those.
-        assert!(allowed(Some("t1000.example.org"), None, &names()));
-        assert!(allowed(Some("T1000.Example.org.:80"), None, &names()));
-        assert!(!allowed(Some("t1000.evil.example"), None, &names()));
-        assert!(!allowed(Some("example.org"), None, &names()));
+        assert!(allowed(Some("t1000.example.org"), None, &names(), false));
+        assert!(allowed(
+            Some("T1000.Example.org.:80"),
+            None,
+            &names(),
+            false
+        ));
+        assert!(!allowed(Some("t1000.evil.example"), None, &names(), false));
+        assert!(!allowed(Some("example.org"), None, &names(), false));
     }
 
     #[test]
     fn origins() {
         let h = Some("takefive.local");
-        assert!(allowed(h, Some("http://takefive.local"), &names()));
-        assert!(allowed(h, Some("http://TAKEFIVE.local"), &names()));
-        assert!(!allowed(h, Some("http://evil.example"), &names()));
-        assert!(!allowed(h, Some("https://takefive.local"), &names()));
-        assert!(!allowed(h, Some("http://takefive.local:8080"), &names()));
-        assert!(!allowed(h, Some("null"), &names()));
+        assert!(allowed(h, Some("http://takefive.local"), &names(), false));
+        assert!(allowed(h, Some("http://TAKEFIVE.local"), &names(), false));
+        assert!(!allowed(h, Some("http://evil.example"), &names(), false));
+        assert!(!allowed(h, Some("https://takefive.local"), &names(), false));
+        assert!(!allowed(
+            h,
+            Some("http://takefive.local:8080"),
+            &names(),
+            false
+        ));
+        assert!(!allowed(h, Some("null"), &names(), false));
         let ip = Some("192.168.1.20:80");
-        assert!(allowed(ip, Some("http://192.168.1.20:80"), &names()));
+        assert!(allowed(ip, Some("http://192.168.1.20:80"), &names(), false));
         // Another device in the LAN, even with a plain IP.
-        assert!(!allowed(ip, Some("http://192.168.1.21"), &names()));
+        assert!(!allowed(ip, Some("http://192.168.1.21"), &names(), false));
+    }
+
+    #[test]
+    fn origins_follow_the_scheme() {
+        let h = Some("t1000.example.org");
+        assert!(allowed(
+            h,
+            Some("https://t1000.example.org"),
+            &names(),
+            true
+        ));
+        assert!(!allowed(
+            h,
+            Some("http://t1000.example.org"),
+            &names(),
+            true
+        ));
+        assert!(!allowed(
+            h,
+            Some("https://t1000.example.org"),
+            &names(),
+            false
+        ));
+        assert!(allowed(h, None, &names(), true));
+        assert!(!allowed(Some("evil.example"), None, &names(), true));
+    }
+
+    #[test]
+    fn redirects_keep_path_and_query() {
+        assert_eq!(
+            https_location("t1000.example.org", "/api/state?x=1", 443),
+            "https://t1000.example.org/api/state?x=1"
+        );
+        assert_eq!(
+            https_location("T1000.example.org:80", "/", 8443),
+            "https://T1000.example.org:8443/"
+        );
+    }
+
+    /// HTTP and HTTPS side by side, as `serve` sets them up, with a
+    /// certificate for t1000.example.org. Returns both addresses, the
+    /// certificate (PEM) and the requests to the main loop.
+    async fn serve_both(
+        dir: &std::path::Path,
+    ) -> (
+        String,
+        String,
+        String,
+        tokio::sync::mpsc::Receiver<UiRequest>,
+    ) {
+        let (cert, key) = crate::tls::tests::certificate(&["t1000.example.org"], (2031, 5, 17));
+        std::fs::write(dir.join("cert.pem"), &cert).unwrap();
+        std::fs::write(dir.join("key.pem"), &key).unwrap();
+        let tls = Tls::new(
+            dir.join("cert.pem").to_str().unwrap(),
+            dir.join("key.pem").to_str().unwrap(),
+            &["t1000.example.org".to_string()],
+        );
+        tls.reload();
+        let (_tx, rx) = watch::channel(State::default());
+        let http = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let https = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (http_addr, https_addr) = (
+            http.local_addr().unwrap().to_string(),
+            https.local_addr().unwrap(),
+        );
+        let mut ctx = Ctx::new(rx, names(), None);
+        let (req_tx, req_rx) = tokio::sync::mpsc::channel(8);
+        ctx.requests = Some(req_tx);
+        ctx.tls = Some(tls.clone());
+        ctx.https_port = https_addr.port();
+        let app = router(ctx.clone()).layer(Extension(Https));
+        tokio::spawn(serve_tls(https, tls, app));
+        tokio::spawn(async move { axum::serve(http, router(ctx)).await });
+        (http_addr, https_addr.to_string(), cert, req_rx)
+    }
+
+    /// One HTTP/1.1 request over TLS, trusting only `cert`.
+    async fn request_tls(addr: &str, cert: &str, head: &str) -> String {
+        use rustls::pki_types::pem::PemObject;
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(rustls::pki_types::CertificateDer::from_pem_slice(cert.as_bytes()).unwrap())
+            .unwrap();
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let name = rustls::pki_types::ServerName::try_from("t1000.example.org").unwrap();
+        let mut s = connector.connect(name, tcp).await.unwrap();
+        s.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        let mut out = Vec::new();
+        // A peer that closes without close_notify still gave its answer.
+        let _ = s.read_to_end(&mut out).await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[tokio::test]
+    async fn https_answers_and_http_redirects_only_names_with_a_certificate() {
+        let dir = crate::tls::tests::temp_dir("api");
+        let (http, https, cert, mut requests) = serve_both(&dir).await;
+        let port = https.rsplit(':').next().unwrap();
+
+        let page = request_tls(
+            &https,
+            &cert,
+            "GET / HTTP/1.1\r\nHost: t1000.example.org\r\n",
+        )
+        .await;
+        assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+        assert!(page.contains("<title>takefive</title>"), "{page}");
+
+        let moved = request(
+            &http,
+            "GET /api/state?x=1 HTTP/1.1\r\nHost: t1000.example.org\r\n",
+        )
+        .await;
+        assert!(moved.starts_with("HTTP/1.1 308"), "{moved}");
+        assert!(
+            moved.contains(&format!(
+                "location: https://t1000.example.org:{port}/api/state?x=1"
+            )),
+            "{moved}"
+        );
+        // The kiosk, .local names and addresses stay with HTTP.
+        for host in ["localhost", "takefive.local", "127.0.0.1"] {
+            let r = request(&http, &format!("GET / HTTP/1.1\r\nHost: {host}\r\n")).await;
+            assert!(r.starts_with("HTTP/1.1 200"), "{host}: {r}");
+        }
+
+        // The page's own calls carry an https Origin over HTTPS.
+        let stop = "POST /api/stop HTTP/1.1\r\nHost: t1000.example.org\r\nContent-Length: 0\r\n";
+        let ok = request_tls(
+            &https,
+            &cert,
+            &format!("{stop}Origin: https://t1000.example.org\r\n"),
+        )
+        .await;
+        assert!(ok.starts_with("HTTP/1.1 202"), "{ok}");
+        assert_eq!(requests.recv().await, Some(UiRequest::Stop));
+        let mixed = request_tls(
+            &https,
+            &cert,
+            &format!("{stop}Origin: http://t1000.example.org\r\n"),
+        )
+        .await;
+        assert!(mixed.starts_with("HTTP/1.1 403"), "{mixed}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -13,4 +13,5 @@ pub mod nowplaying;
 pub mod pipewire;
 pub mod sources;
 pub mod state;
+pub mod tls;
 pub mod webradio;

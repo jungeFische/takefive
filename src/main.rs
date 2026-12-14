@@ -16,6 +16,7 @@ use takefive::mpris::Mpris;
 use takefive::nowplaying::{self, Now, Track};
 use takefive::pipewire::{self, Message, Tracker};
 use takefive::state::{Command, Core, Event, Source};
+use takefive::tls::Tls;
 use takefive::webradio;
 use tokio::sync::{mpsc, watch};
 
@@ -134,6 +135,23 @@ fn enabled_sources(cfg: &Config) -> Vec<Source> {
     .collect()
 }
 
+/// HTTPS, if the configuration names a certificate: loaded now, checked for
+/// changes every minute from here on.
+fn https(cfg: &Config) -> Option<Arc<Tls>> {
+    let http = &cfg.http;
+    if http.tls_cert.is_empty() {
+        return None;
+    }
+    if http.tls_key.is_empty() {
+        error!("https: tls_cert is set but tls_key is not; HTTP only");
+        return None;
+    }
+    let tls = Tls::new(&http.tls_cert, &http.tls_key, &http.hosts);
+    tls.reload();
+    tokio::spawn(tls.clone().watch());
+    Some(tls)
+}
+
 /// The main loop: PipeWire graph changes in, state machine, commands out.
 async fn run(cfg: &Config) -> ExitCode {
     let enabled = enabled_sources(cfg);
@@ -143,7 +161,12 @@ async fn run(cfg: &Config) -> ExitCode {
     let mut tracker = Tracker::default();
     let mut core = Core::new();
     let name = config::hostname();
-    let url = cfg.http.ui_url(&name);
+    let tls = https(cfg);
+    let ui_url = || {
+        cfg.http
+            .ui_url(&name, |host| tls.as_ref().is_some_and(|t| t.covers(host)))
+    };
+    let url = ui_url();
     let (state_tx, state_rx) = watch::channel(api::State {
         version: VERSION,
         name: name.clone(),
@@ -170,6 +193,7 @@ async fn run(cfg: &Config) -> ExitCode {
         state_rx,
         webradio_ctl,
         requests_tx,
+        (tls.clone()).map(|t| (cfg.http.listen_tls.clone(), t)),
     ));
     let backlight = Backlight::find(&cfg.display.backlight);
     let mut sleep = Sleep::new(
@@ -291,7 +315,8 @@ async fn run(cfg: &Config) -> ExitCode {
         let state = api::State {
             version: VERSION,
             name: name.clone(),
-            url: url.clone(),
+            // HTTPS once a certificate covers the name; it may arrive later.
+            url: ui_url(),
             active: core.active(),
             route: core.routed(),
             dac: graph.dac(&cfg.audio.dac).map(|s| s.name),

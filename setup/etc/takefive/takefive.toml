@@ -16,6 +16,14 @@ listen = "[::]:80"
 # host name and .local names, for example ["t1000.example.org"]. Requests
 # with any other Host are rejected (DNS rebinding).
 hosts = []
+# HTTPS for the names under hosts: certificate chain and key (PEM), for
+# example from Let's Encrypt. Empty: HTTP only. Once a certificate covers a
+# name, requests for it over HTTP are redirected to HTTPS; localhost, .local
+# names and IP addresses stay with HTTP. A renewed certificate is taken
+# within a minute, without a restart.
+tls_cert = ""
+tls_key = ""
+listen_tls = "[::]:443"
 
 [display]
 # The 7" display goes dark after this many seconds without playback and
