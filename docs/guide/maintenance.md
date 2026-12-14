@@ -26,12 +26,21 @@ restart the player.
 
 ## Backing up the SD card
 
-The setup is reproducible: a new card with `deploy.sh` gives the same
-player, except for what you would have to redo: the Soloist API key, the
-Spotify session (choose the player in the app again) and your
-`/etc/takefive/takefive.toml`. To keep everything, switch the player off,
-put the card into your computer and copy the whole card into an image file
-with a tool of your choice, for example `dd`.
+You do not need to: the setup is reproducible. A new card written with the
+Imager, followed by `deploy.sh`, gives the same player (`deploy.sh` also
+brings the Soloist API key if it is stored on your computer). Only a few
+things are left to redo:
+
+- your own names under `[http] hosts` in `/etc/takefive/takefive.toml`
+  (the setup creates this file once and never replaces it),
+- Spotify: choose the player in the app once, Soloist signs in again,
+- Qobuz: the player has a new device ID, pair it in the app again,
+- remove the player's old host key from `~/.ssh/known_hosts` on your
+  computer.
+
+An image of the card would keep all of this, but it also holds every
+secret on the player (Wi-Fi password, Soloist key and session, SSH host
+keys). If you make one anyway, keep it somewhere private.
 
 ## Settings
 
