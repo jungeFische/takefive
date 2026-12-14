@@ -111,6 +111,7 @@ put() { # source destination mode
       /etc/systemd/system/*) touched[system]=1 ;;
       /etc/systemd/user/*) touched[user]=1 ;;
       /etc/pipewire/* | /etc/wireplumber/*) touched[pipewire]=1 ;;
+      /etc/rpi/*) touched[rpi]=1 ;;
     esac
     case "$2" in
       /etc/systemd/system/*.service) restart_system[$(basename "$2")]=1 ;;
@@ -173,6 +174,16 @@ if [ "$(findmnt -no FSTYPE /tmp)" != tmpfs ]; then
   systemctl enable -q tmp.mount
   changed "/tmp in memory (tmp.mount, after reboot)"
   reboot_needed=1
+fi
+# Swap in RAM only (etc/rpi/swap.conf.d): rpi-swap reads it at boot.
+[ -n "${touched[rpi]:-}" ] && [ "$PI" = 1 ] && reboot_needed=1
+# cloud-init has set up the system on its first boot (Raspberry Pi Imager,
+# the test VM) but still runs at every boot, rewriting /etc/hosts and its
+# own state and log. Off once it has finished, so that an image built
+# before its first boot (Phase 12) still gets set up.
+if [ -e /var/lib/cloud/instance/boot-finished ] && [ ! -e /etc/cloud/cloud-init.disabled ]; then
+  touch /etc/cloud/cloud-init.disabled
+  changed "cloud-init off (/etc/cloud/cloud-init.disabled)"
 fi
 
 # --- Time ------------------------------------------------------------------
@@ -322,7 +333,9 @@ if [ ! -x /opt/soloist/soloist ]; then
 fi
 # Caches that now live in memory (soloist.service, kiosk.service); the old
 # ones on the SD card go (S10.1).
-for old in "$home/.cache/soloist" /var/lib/kiosk/.cache /var/lib/kiosk/.local/share/wpe; do
+# pibuz's playback cache is from before audio.cache_to_disk = false.
+for old in "$home/.cache/soloist" /var/lib/kiosk/.cache /var/lib/kiosk/.local/share/wpe \
+  "$home/.cache/pibuz/playback"; do
   if [ -d "$old" ]; then
     rm -rf "$old"
     changed "removed $old"

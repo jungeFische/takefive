@@ -84,6 +84,15 @@ auf, und jedes `sudo` schrieb zwei Zeilen ins Journal.
   die Karte.
 - `install.sh` löscht die alten Caches auf der Karte.
 
+Dazu, aus der Einordnung (T10.1.7):
+
+- Swap nur noch im Arbeitsspeicher (`/etc/rpi/swap.conf.d/60-takefive.conf`,
+  `Mechanism=zram`); rpi-swap entfernt `/var/swap` beim nächsten Start.
+- cloud-init ist abgeschaltet, sobald es die Ersteinrichtung beendet hat
+  (`/etc/cloud/cloud-init.disabled`).
+- `install.sh` löscht pibuz' alten Audio-Cache (638 MB). Die Reste des
+  cog-Tests im Home des Admins sind von Hand gelöscht.
+
 ## Einordnung (T10.1.3)
 
 Entwurf vom 14.12.2026, aus der Aufzeichnung seit dem Neustart und einer
@@ -118,12 +127,12 @@ Vier Antworten:
 | pibuz: `pibuz.lock`, `bundle_tokens.json`, Protokolldatei (jetzt leer) | beim Start | flüchtig |
 | `/var/lib/kiosk` | nichts mehr seit T10.1.5 | flüchtig |
 | Home des Admins (Shell-Verlauf, SSH) | bei Anmeldungen | flüchtig |
-| cloud-init: `/var/lib/cloud`, `/var/log/cloud-init.log` (955 KB nach 70 Starts) | bei jedem Start, obwohl die Einrichtung abgeschlossen ist | entfällt: nach der Ersteinrichtung abschalten (`/etc/cloud/cloud-init.disabled`) |
+| cloud-init: `/var/lib/cloud`, `/var/log/cloud-init.log` (955 KB nach 70 Starts) | bei jedem Start, obwohl die Einrichtung abgeschlossen ist | entfällt: abgeschaltet (T10.1.7) |
 | `apt-daily`, `apt-daily-upgrade` | täglich, holen Paketlisten | entfällt bei schreibgeschütztem Root; Updates nur in der Wartung |
 | `man-db`, `dpkg-db-backup`, `e2scrub_all` | täglich | entfällt bei schreibgeschütztem Root |
-| `/var/swap` (2 GB) | `rpi-zram-writeback.timer` schreibt selten genutzte Seiten aus dem komprimierten Swap im Arbeitsspeicher (zram) auf die Karte | entfällt: zram ohne Writeback reicht, Swap ist leer (3,7 GB RAM, 0,6 GB belegt) |
-| `~takefive/.cache/pibuz/playback` (638 MB vom 4.12.2026) | nichts mehr: Rest aus der Zeit vor `audio.cache_to_disk = false` | entfällt: löschen |
-| `~admin/.cache/wpe`, `~admin/.local/share/wpe` | Rest eines Tests mit cog am 13.12.2026 | entfällt: löschen |
+| `/var/swap` (2 GB) | `rpi-zram-writeback.timer` schreibt selten genutzte Seiten aus dem komprimierten Swap im Arbeitsspeicher (zram) auf die Karte | entfällt: zram ohne Writeback reicht, Swap ist leer (3,7 GB RAM, 0,6 GB belegt); umgestellt (T10.1.7) |
+| `~takefive/.cache/pibuz/playback` (638 MB vom 4.12.2026) | nichts mehr: Rest aus der Zeit vor `audio.cache_to_disk = false` | entfällt: gelöscht (T10.1.7) |
+| `~admin/.cache/wpe`, `~admin/.local/share/wpe` | Rest eines Tests mit cog am 13.12.2026 | entfällt: gelöscht (T10.1.7) |
 
 Nicht auf der Karte schreiben: der Kern (`takefive`), shairport-sync,
 nqptp, mpv, PipeWire.
