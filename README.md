@@ -74,12 +74,22 @@ only to the player. Details: [Privacy](docs/guide/privacy.md).
   Spotify; using it needs your own API key and acceptance of the Spotify
   Developer Terms.
 
-## Contributing and security
+## Issues and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities
-privately, as described in [SECURITY.md](SECURITY.md).
+Bug reports and ideas are welcome as issues; for now takefive takes no pull
+requests ([CONTRIBUTING.md](CONTRIBUTING.md)). Please report
+vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE) for takefive itself. The third-party programs keep their own
-licenses.
+Copyright (C) 2026 Theo Thomas Weiss
+
+takefive is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. It is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE)
+for details.
+
+The third-party programs keep their own licenses.
