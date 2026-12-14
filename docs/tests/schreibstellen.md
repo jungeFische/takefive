@@ -84,8 +84,61 @@ auf, und jedes `sudo` schrieb zwei Zeilen ins Journal.
   die Karte.
 - `install.sh` löscht die alten Caches auf der Karte.
 
+## Einordnung (T10.1.3)
+
+Entwurf vom 14.12.2026, aus der Aufzeichnung seit dem Neustart und einer
+Bestandsaufnahme aller Dateien, die sich seit dem 5.12.2026 geändert haben
+(`find -newermt`). Wird nach der Aufzeichnung über mehrere Tage ergänzt.
+
+Vier Antworten:
+
+- **Datenpartition:** wird im Betrieb geschrieben und muss einen Neustart
+  überstehen.
+- **Wartung:** wird nur beim Einrichten oder Aktualisieren geschrieben
+  (`deploy.sh`, `install.sh`, `apt`). Bei schreibgeschütztem Root nur im
+  Wartungsmodus.
+- **Flüchtig:** darf bei jedem Start verloren gehen.
+- **Entfällt:** abschalten oder löschen.
+
+| Schreibstelle | Wer, wie oft | Antwort |
+| --- | --- | --- |
+| `~takefive/.local/share/soloist` (Anmeldung, API-Schlüssel, Datenbank, Einstellungen, unter 1 MB) | Soloist, bei Wiedergabe mehrmals pro Minute | Datenpartition, als Ganzes: Welche Teile Soloist zum Wiederverbinden braucht, ist nicht dokumentiert |
+| `/opt/soloist` | Soloist-Update, etwa alle 90 Tage, von selbst | Datenpartition (S10.3) |
+| `/var/lib/systemd/timesync/clock` | timesyncd, nach jedem Abgleich | Datenpartition: Darauf beruht die Uhrzeit beim Start ohne Netz (Entscheidung vom 4.12.2026) |
+| Journal `/var/log/journal` (167 MB) | jeder Dienst; bei Wiedergabe jetzt wenig | offen, siehe unten |
+| `~takefive/.local/share/pibuz/settings.toml` (mit der Geräte-ID für Qobuz Connect) | `install.sh` über `pibuz settings set` | Wartung |
+| `/etc`, `/usr/local`, `~takefive/.config` | `install.sh` | Wartung |
+| `/var/lib/apt`, `/var/lib/dpkg`, `/var/cache/apt`, `/var/backups`, `/var/log/apt`, `/var/log/dpkg.log` | `apt` | Wartung |
+| NetworkManager (`/var/lib/NetworkManager`: Zustand, Lease, gesehene Funknetze) | bei jeder Verbindung | flüchtig; die WLAN-Zugangsdaten unter `/etc` gehören zur Wartung |
+| WirePlumber (`~takefive/.local/state/wireplumber`) | bei neuen Streams | flüchtig: Die Lautstärke bleibt ohnehin bei 100 %, das Routing setzt der Kern |
+| `/var/lib/systemd/random-seed` | beim Start | flüchtig: Der Pi hat einen Zufallsgenerator in Hardware |
+| `/var/lib/systemd/backlight`, `/var/lib/systemd/rfkill` | beim Start und Herunterfahren | flüchtig |
+| Zeitstempel der Timer (`/var/lib/systemd/timers`, `~takefive/.local/share/systemd/timers`) | nach jedem Lauf | flüchtig. Folge: Timer mit `Persistent=true` laufen nach jedem Start einmal, darunter das Soloist-Update (eine Prüfung pro Start) |
+| `/var/log/wtmp`, `/var/lib/logrotate/status` | Anmeldung, täglich | flüchtig |
+| pibuz: `pibuz.lock`, `bundle_tokens.json`, Protokolldatei (jetzt leer) | beim Start | flüchtig |
+| `/var/lib/kiosk` | nichts mehr seit T10.1.5 | flüchtig |
+| Home des Admins (Shell-Verlauf, SSH) | bei Anmeldungen | flüchtig |
+| cloud-init: `/var/lib/cloud`, `/var/log/cloud-init.log` (955 KB nach 70 Starts) | bei jedem Start, obwohl die Einrichtung abgeschlossen ist | entfällt: nach der Ersteinrichtung abschalten (`/etc/cloud/cloud-init.disabled`) |
+| `apt-daily`, `apt-daily-upgrade` | täglich, holen Paketlisten | entfällt bei schreibgeschütztem Root; Updates nur in der Wartung |
+| `man-db`, `dpkg-db-backup`, `e2scrub_all` | täglich | entfällt bei schreibgeschütztem Root |
+| `/var/swap` (2 GB) | `rpi-zram-writeback.timer` schreibt selten genutzte Seiten aus dem komprimierten Swap im Arbeitsspeicher (zram) auf die Karte | entfällt: zram ohne Writeback reicht, Swap ist leer (3,7 GB RAM, 0,6 GB belegt) |
+| `~takefive/.cache/pibuz/playback` (638 MB vom 4.12.2026) | nichts mehr: Rest aus der Zeit vor `audio.cache_to_disk = false` | entfällt: löschen |
+| `~admin/.cache/wpe`, `~admin/.local/share/wpe` | Rest eines Tests mit cog am 13.12.2026 | entfällt: löschen |
+
+Nicht auf der Karte schreiben: der Kern (`takefive`), shairport-sync,
+nqptp, mpv, PipeWire.
+
+**Journal.** Zwei Möglichkeiten: auf der Datenpartition, kleiner begrenzt
+(etwa 50 MB), oder flüchtig (`Storage=volatile`). Für die Datenpartition
+spricht die Fehlersuche über einen Neustart hinweg: Der unsaubere Neustart
+am 14.12.2026 ließ sich nur mit dem Journal des vorherigen
+Starts einordnen. Für flüchtig spricht, dass die Datenpartition dann fast
+nur noch Soloist und die Uhrzeit trägt. Bei Wiedergabe schreibt das
+Journal jetzt etwa 40 KB pro Minute; die letzten Sekunden vor dem Ziehen
+des Steckers fehlen ohnehin (`SyncIntervalSec`, 5 Minuten).
+
 ## Offen
 
 - Aufzeichnung über einige Tage im Alltag (alle Quellen, Kiosk, nachts).
-- Einordnung jeder Schreibstelle: flüchtig, Datenpartition oder entfällt.
+- Einordnung nach der Aufzeichnung über mehrere Tage prüfen.
 - Wahl des Wegs (A, B oder C, siehe Plan).
