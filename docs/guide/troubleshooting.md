@@ -52,10 +52,17 @@ Add `-f` to follow new messages.
 
 ## Checking the audio chain
 
-`scripts/test/provision.sh admin@player.local` installs, on top of
-`deploy.sh`, a few test tools. One of them, `tf-check`, shows in one go
-the sample rates, the default sink, the DAC profile, dither and every
-volume, so you can see whether the chain is bit-perfect.
+On the player, run:
+
+```sh
+sudo tf-check
+```
+
+It shows in one go the sample rates, the default sink, the DAC profile,
+dither, every volume and the realtime priority of the audio threads, one
+line per check, so you can see whether the chain is bit-perfect. Any
+`FAIL` line names what is off. "DAC sink present" fails while the DAC is
+switched off or unplugged.
 
 ## Still stuck?
 

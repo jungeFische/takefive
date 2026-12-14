@@ -50,7 +50,7 @@ fi
 packages=(
   pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber
   pulseaudio-utils rtkit dbus-user-session alsa-utils avahi-daemon curl
-  mpv
+  mpv python3
   "$@"
 )
 # The kiosk browser; libgles2 is only a recommendation of cog, but its
@@ -131,6 +131,11 @@ done < <(find "$HERE/etc" -type f -print0)
 while IFS= read -r -d '' f; do
   put "$f" "/usr/local/lib/takefive/${f#"$HERE/lib/"}" 755
 done < <(find "$HERE/lib" -type f -print0)
+# tf-check: checks that the audio chain is bit-perfect (sudo tf-check).
+if [ "$(readlink /usr/local/bin/tf-check)" != /usr/local/lib/takefive/tf-check ]; then
+  ln -sfn /usr/local/lib/takefive/tf-check /usr/local/bin/tf-check
+  changed "/usr/local/bin/tf-check"
+fi
 
 # Replaced by systemd/journald.conf.d/60-takefive.conf.
 if [ -e /etc/systemd/journald.conf.d/takefive-test.conf ]; then

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Set up the test VM or the Pi test card, idempotent: scripts/deploy.sh (the
 # same as for the real device), plus what only tests need:
-# - the test tools from tools/bitcheck (bitcheck, probe, tf-route, tf-check)
+# - the test tools from tools/bitcheck (bitcheck, probe, tf-route; tf-check
+#   comes with deploy.sh)
 #   and the packages they need
 # - VM: snd-aloop as stand-in DAC, its capture side hidden from PipeWire
 #
@@ -27,7 +28,6 @@ t=/tmp/takefive-tools/tools/bitcheck
 install -m755 $t/bitcheck.py /usr/local/bin/bitcheck
 install -m755 $t/probe.py /usr/local/bin/probe
 install -m755 $t/route.py /usr/local/bin/tf-route
-install -m755 $t/check.py /usr/local/bin/tf-check
 rm -rf /tmp/takefive-tools
 
 if ! grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null; then

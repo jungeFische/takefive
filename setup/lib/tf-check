@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Checks that the audio chain is set up for bit-perfect playback (S3.2).
 
-    tf-check
+    sudo tf-check
 
-Run as the user that owns PipeWire ("takefive"). Prints one line per check
-and exits with 1 if any fails. What it checks:
+Runs as the user that owns PipeWire ("takefive"); started as root it
+switches to that user itself. Prints one line per check and exits with 1 if
+any fails. install.sh puts it on every device. What it checks:
 
 - allowed rates in the PipeWire settings
 - the park sink is the default sink
@@ -22,6 +23,15 @@ import pwd
 import re
 import subprocess
 import sys
+
+# Started with sudo: run again as the user that owns PipeWire.
+if os.getuid() == 0:
+    try:
+        uid = pwd.getpwnam("takefive").pw_uid
+    except KeyError:
+        sys.exit("tf-check: no user takefive on this device")
+    os.execvp("runuser", ["runuser", "-u", "takefive", "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+                          sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 RATES = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000]
 PARK = "takefive-park"
@@ -56,7 +66,10 @@ def unity(pp):
     return not pp.get("mute", False) and all(v == 1.0 for v in vols)
 
 
-dump = json.loads(run("pw-dump"))
+out = run("pw-dump")
+if not out.strip():
+    sys.exit("tf-check: no PipeWire for this user; run it with sudo")
+dump = json.loads(out)
 nodes = [o for o in dump if o["type"] == "PipeWire:Interface:Node" and o.get("info")]
 devices = {o["id"]: o for o in dump if o["type"] == "PipeWire:Interface:Device" and o.get("info")}
 
@@ -110,7 +123,7 @@ for o in nodes:
 # and the data loop of PipeWire's client library inside pibuz if pibuz runs.
 # pibuz's own writer thread (cpal_alsa_out) stays at normal priority with the
 # PipeWire backend: pibuz 2.8.1 promotes only its direct ALSA writer, and its
-# cpal is built without audio_thread_priority (docs/upstream/pibuz.md).
+# cpal is built without audio_thread_priority.
 for prog, thread in (("pipewire", "data-loop"), ("pibuz", "data-loop")):
     pid = run("pgrep", "-u", str(os.getuid()), "-x", prog).split()
     if not pid:
