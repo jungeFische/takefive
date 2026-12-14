@@ -120,7 +120,8 @@ function render(state) {
     img.src = cover;
   }
 
-  $("stop").hidden = active !== "webradio";
+  // Stop works for every source: the core pauses it and parks its stream.
+  $("stop").hidden = !active;
   const on = radio && radio.station;
   document.querySelectorAll(".station").forEach((b) => {
     b.classList.toggle("on", radio !== null && String(on) === b.dataset.id);
@@ -174,7 +175,7 @@ $("cover").addEventListener("error", () => {
 });
 
 $("stop").addEventListener("click", () => {
-  post("/api/webradio/stop").catch(showError);
+  post("/api/stop").catch(showError);
 });
 
 // Power: choose, then confirm.

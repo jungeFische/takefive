@@ -16,7 +16,7 @@ anderen: Ob sie spielt, zeigt mpvs Stream in PipeWire.
 | Lautstärke | Stream 1,0 (`tf-check`), mpv mit `--volume=100 --volume-max=100` |
 | Webradio spielt, Spotify startet | Kern stoppt mpv (`stop`), routet Spotify mit 44,1 kHz. `webradio` im Zustand leer |
 | Spotify spielt, Sender startet | Kern pausiert Soloist, routet mpv mit 48 kHz. Am DAC hängt jeweils nur ein Stream (`pw-link`) |
-| `POST /api/webradio/stop` | 204, Kern parkt alles, Zustand leer |
+| `POST /api/webradio/stop` | 204, Kern parkt alles, Zustand leer. Seit S7.5 ersetzt durch `POST /api/stop` für jede Quelle ([stopp.md](stopp.md)) |
 | mpv neu gestartet | Der Kern verbindet sich nach spätestens 5 s neu, der nächste Sender startet normal |
 | Fremder `Origin` bei `POST` | 403 (Test im Kern) |
 

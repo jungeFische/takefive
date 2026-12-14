@@ -6,7 +6,8 @@ Open `http://player.local/` on any phone or computer in your network. The
 page shows what is playing, with cover and source, and the radio stations
 below. It updates by itself. From there you can:
 
-- start and stop internet radio,
+- start internet radio,
+- stop whatever plays, from any source: the app then shows it as paused,
 - switch the player off or restart it, after a confirmation.
 
 There is no login: everyone in your home network can use the page, just as

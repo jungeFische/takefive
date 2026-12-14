@@ -6,9 +6,13 @@
 //! browsers never connect elsewhere (`nowplaying`).
 //!
 //! Webradio: `GET /api/stations` lists the stations, `POST
-//! /api/webradio/play/{id}` starts one, `POST /api/webradio/stop` stops it.
-//! Starting a station is a user action passed on to mpv; the state machine
-//! decides about the DAC once the stream shows up (`webradio`).
+//! /api/webradio/play/{id}` starts one. Starting a station is a user action
+//! passed on to mpv; the state machine decides about the DAC once the stream
+//! shows up (`webradio`).
+//!
+//! `POST /api/stop` stops whatever plays, from any source: the main loop
+//! hands it to the state machine, which pauses the active source and parks
+//! its stream.
 //!
 //! The device trusts the home network, so there is no login. What protects it
 //! from web pages in some browser on the LAN is the check of `Host` and
@@ -78,7 +82,16 @@ pub struct State {
     pub asleep: bool,
 }
 
-/// What the interface needs to start and stop webradio.
+/// What the web UI asks of the main loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiRequest {
+    /// A touch on the kiosk: wake the display, count as activity.
+    Wake,
+    /// Stop playback, whatever the source.
+    Stop,
+}
+
+/// What the interface needs to start webradio.
 #[derive(Debug, Clone)]
 pub struct WebradioCtl {
     pub socket: String,
@@ -93,8 +106,8 @@ struct Ctx {
     names: Vec<String>,
     reported: Arc<Reported>,
     webradio: Option<WebradioCtl>,
-    /// Touches on the kiosk go to the main loop.
-    wake: Option<tokio::sync::mpsc::Sender<()>>,
+    /// Requests to the main loop (wake, stop).
+    requests: Option<tokio::sync::mpsc::Sender<UiRequest>>,
     cover: Arc<tokio::sync::Mutex<Option<Cover>>>,
 }
 
@@ -115,7 +128,7 @@ impl Ctx {
                 .collect(),
             reported: Arc::default(),
             webradio,
-            wake: None,
+            requests: None,
             cover: Arc::default(),
         }
     }
@@ -148,7 +161,7 @@ pub async fn serve(
     names: Vec<String>,
     state: watch::Receiver<State>,
     webradio: Option<WebradioCtl>,
-    wake: tokio::sync::mpsc::Sender<()>,
+    requests: tokio::sync::mpsc::Sender<UiRequest>,
 ) {
     let listener = match TcpListener::bind(&listen).await {
         Ok(l) => l,
@@ -159,7 +172,7 @@ pub async fn serve(
     };
     info!("local interface on {listen}");
     let mut ctx = Ctx::new(state, names, webradio);
-    ctx.wake = Some(wake);
+    ctx.requests = Some(requests);
     if let Err(e) = axum::serve(listener, router(ctx)).await {
         error!("local interface: {e}");
     }
@@ -175,10 +188,10 @@ fn router(ctx: Ctx) -> Router {
         .route("/api/qr.svg", get(qr))
         .route("/api/power/{action}", post(power))
         .route("/api/wake", post(wake))
+        .route("/api/stop", post(stop))
         .route("/api/cover/{id}", get(cover))
         .route("/api/stations", get(stations))
         .route("/api/webradio/play/{id}", post(play))
-        .route("/api/webradio/stop", post(stop))
         .layer(middleware::from_fn_with_state(ctx.clone(), guard))
         .with_state(ctx)
 }
@@ -252,11 +265,22 @@ async fn style() -> Response {
 
 /// A touch on the kiosk: wakes the display and counts as activity.
 async fn wake(Shared(ctx): Shared<Ctx>) -> StatusCode {
-    if let Some(tx) = &ctx.wake {
-        // Full means a wake is already on its way.
-        let _ = tx.try_send(());
+    if let Some(tx) = &ctx.requests {
+        // Full means requests are on their way; one wake more or less
+        // makes no difference.
+        let _ = tx.try_send(UiRequest::Wake);
     }
     StatusCode::NO_CONTENT
+}
+
+/// Stops playback, whatever the source. Accepted once the main loop has the
+/// request; it pauses the source and parks the stream.
+async fn stop(Shared(ctx): Shared<Ctx>) -> StatusCode {
+    info!("stop requested");
+    match &ctx.requests {
+        Some(tx) if tx.send(UiRequest::Stop).await.is_ok() => StatusCode::ACCEPTED,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    }
 }
 
 /// Shuts down or restarts the device. Answers first, then asks logind a
@@ -339,14 +363,6 @@ async fn play(Shared(ctx): Shared<Ctx>, Path(id): Path<usize>) -> Response {
     info!("webradio: play {}", station.name);
     let args = serde_json::json!(["loadfile", station.url, "replace"]);
     mpv_answer(webradio::command(&w.socket, args).await)
-}
-
-async fn stop(Shared(ctx): Shared<Ctx>) -> Response {
-    let Some(w) = &ctx.webradio else {
-        return (StatusCode::NOT_FOUND, "webradio is off\n").into_response();
-    };
-    info!("webradio: stop");
-    mpv_answer(webradio::command(&w.socket, serde_json::json!(["stop"])).await)
 }
 
 fn mpv_answer(result: Result<(), String>) -> Response {
@@ -600,7 +616,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn webradio_play_and_stop() {
+    async fn webradio_play_and_stop_requests() {
         use tokio::io::AsyncBufReadExt;
         let dir = std::env::temp_dir().join(format!("tf-api-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -610,7 +626,7 @@ mod tests {
         let mpv = tokio::net::UnixListener::bind(&socket).unwrap();
         let fake = tokio::spawn(async move {
             let mut got = Vec::new();
-            for _ in 0..2 {
+            for _ in 0..1 {
                 let (stream, _) = mpv.accept().await.unwrap();
                 let (read, mut write) = stream.into_split();
                 let mut lines = tokio::io::BufReader::new(read).lines();
@@ -636,7 +652,9 @@ mod tests {
         let (_tx, rx) = watch::channel(State::default());
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
-        let ctx = Ctx::new(rx, names(), Some(ctl));
+        let mut ctx = Ctx::new(rx, names(), Some(ctl));
+        let (req_tx, mut req_rx) = tokio::sync::mpsc::channel(8);
+        ctx.requests = Some(req_tx);
         tokio::spawn(async move { axum::serve(listener, router(ctx)).await });
 
         let list = request(&addr, "GET /api/stations HTTP/1.1\r\nHost: localhost\r\n").await;
@@ -651,14 +669,26 @@ mod tests {
         assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
         let play = request(&addr, &post("/api/webradio/play/0")).await;
         assert!(play.starts_with("HTTP/1.1 204"), "{play}");
-        let stop = request(&addr, &post("/api/webradio/stop")).await;
-        assert!(stop.starts_with("HTTP/1.1 204"), "{stop}");
+        // Stop goes to the main loop, for every source alike.
+        let stop = request(&addr, &post("/api/stop")).await;
+        assert!(stop.starts_with("HTTP/1.1 202"), "{stop}");
+        assert_eq!(req_rx.recv().await, Some(UiRequest::Stop));
         let got = fake.await.unwrap();
         assert_eq!(
             got[0],
             serde_json::json!(["loadfile", "https://example.org/dlf.mp3", "replace"])
         );
-        assert_eq!(got[1], serde_json::json!(["stop"]));
+        // A page from elsewhere cannot stop playback either.
+        let foreign_stop = request(
+            &addr,
+            "POST /api/stop HTTP/1.1\r\nHost: localhost\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n",
+        )
+        .await;
+        assert!(foreign_stop.starts_with("HTTP/1.1 403"), "{foreign_stop}");
+        // Only POST.
+        let get = request(&addr, "GET /api/stop HTTP/1.1\r\nHost: localhost\r\n").await;
+        assert!(get.starts_with("HTTP/1.1 405"), "{get}");
+        assert!(req_rx.try_recv().is_err());
         // A page from elsewhere cannot start a station.
         let foreign = request(
             &addr,

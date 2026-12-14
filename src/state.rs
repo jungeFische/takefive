@@ -15,6 +15,10 @@
 //!   cannot push each other off the DAC.
 //! - **One stream at the DAC.** The route always follows the active source's
 //!   stream. While the active source has no stream yet, everything is parked.
+//! - **Stop from the user.** [`Event::Stop`] (web UI) pauses the active
+//!   source and parks everything; no source is active until one starts
+//!   again. This pause is not one of the core's own: playing again right
+//!   away from the app is a start like any other.
 //! - **Core or PipeWire restart.** [`Event::Restored`] adopts the route
 //!   PipeWire already has, without pausing anything or changing the route.
 //!   Everything known about the old graph is dropped: after a PipeWire
@@ -74,6 +78,8 @@ pub enum Event {
     /// The graph was read anew (core start, PipeWire restart): the route
     /// PipeWire has now, if any. Streams and playback known before are void.
     Restored { route: Option<Route> },
+    /// The user stopped playback (web UI).
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +156,14 @@ impl Core {
                 if let Some(r) = route {
                     self.active = Some(r.source);
                     self.streams.insert(r.source, r.stream);
+                }
+            }
+            Event::Stop => {
+                // Paused even if it does not seem to play (a station still
+                // buffering would start after all); a pause does no harm.
+                // Parked anyway, in case a source ignores the pause.
+                if let Some(source) = self.active.take() {
+                    out.push(Command::Pause(source));
                 }
             }
         }
@@ -526,5 +540,71 @@ mod tests {
         };
         t.at(180_100, found(Pibuz, pibuz_again));
         assert_eq!(t.at(180_200, play(Pibuz)), vec![route(Pibuz, pibuz_again)]);
+    }
+
+    #[test]
+    fn stop_pauses_the_active_source_and_parks() {
+        let mut t = T::new();
+        t.at(0, play(Pibuz));
+        assert_eq!(
+            t.at(10, found(Pibuz, PIBUZ_96)),
+            vec![route(Pibuz, PIBUZ_96)]
+        );
+        assert_eq!(
+            t.at(5000, Event::Stop),
+            vec![Command::Pause(Pibuz), Command::Route(None)]
+        );
+        assert_eq!(t.core.active(), None);
+        // The paused source going quiet changes nothing.
+        assert_eq!(t.at(5100, stop(Pibuz)), vec![]);
+    }
+
+    #[test]
+    fn stop_without_an_active_source_does_nothing() {
+        let mut t = T::new();
+        assert_eq!(t.at(0, Event::Stop), vec![]);
+    }
+
+    #[test]
+    fn stop_pauses_an_active_source_that_does_not_play() {
+        // A station that still buffers: active, stream there, not playing.
+        let mut t = T::new();
+        t.at(0, play(Webradio));
+        t.at(10, found(Webradio, AIRPLAY_44));
+        t.at(20, stop(Webradio));
+        assert_eq!(
+            t.at(5000, Event::Stop),
+            vec![Command::Pause(Webradio), Command::Route(None)]
+        );
+    }
+
+    #[test]
+    fn a_source_that_ignores_the_stop_stays_parked() {
+        let mut t = T::new();
+        t.at(0, play(Airplay));
+        t.at(10, found(Airplay, AIRPLAY_44));
+        t.at(5000, Event::Stop);
+        // Still playing, and its stream changes: nothing reaches the DAC.
+        let other = Stream {
+            node: 59,
+            rate: 48000,
+        };
+        assert_eq!(t.at(5100, found(Airplay, other)), vec![]);
+        assert_eq!(t.core.routed(), None);
+        // Stopped and started again in the app: it plays again.
+        t.at(8000, stop(Airplay));
+        assert_eq!(t.at(9000, play(Airplay)), vec![route(Airplay, other)]);
+    }
+
+    #[test]
+    fn playing_again_right_after_a_stop_is_a_start() {
+        let mut t = T::new();
+        t.at(0, play(Soloist));
+        t.at(10, found(Soloist, SOLOIST_44));
+        t.at(5000, Event::Stop);
+        t.at(5100, stop(Soloist));
+        // Within DEBOUNCE of the pause, yet not paused again.
+        assert_eq!(t.at(5300, play(Soloist)), vec![route(Soloist, SOLOIST_44)]);
+        assert_eq!(t.core.active(), Some(Soloist));
     }
 }

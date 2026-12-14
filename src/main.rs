@@ -15,7 +15,7 @@ use takefive::graph::Graph;
 use takefive::mpris::Mpris;
 use takefive::nowplaying::{self, Now, Track};
 use takefive::pipewire::{self, Message, Tracker};
-use takefive::state::{Command, Core, Source};
+use takefive::state::{Command, Core, Event, Source};
 use takefive::webradio;
 use tokio::sync::{mpsc, watch};
 
@@ -163,13 +163,13 @@ async fn run(cfg: &Config) -> ExitCode {
         });
     let mut names = vec![name.clone()];
     names.extend(cfg.http.hosts.iter().cloned());
-    let (wake_tx, mut wake_rx) = mpsc::channel(1);
+    let (requests_tx, mut requests_rx) = mpsc::channel(8);
     tokio::spawn(api::serve(
         cfg.http.listen.clone(),
         names,
         state_rx,
         webradio_ctl,
-        wake_tx,
+        requests_tx,
     ));
     let backlight = Backlight::find(&cfg.display.backlight);
     let mut sleep = Sleep::new(
@@ -204,6 +204,8 @@ async fn run(cfg: &Config) -> ExitCode {
         let deadline = (backlight.is_some() && tracker.started())
             .then(|| sleep.deadline(playing))
             .flatten();
+        // A stop from the web UI, handled after the graph's own events.
+        let mut stop = false;
         tokio::select! {
             _ = &mut shutdown => return ExitCode::SUCCESS,
             // The display's time is up; the check below turns it off.
@@ -213,9 +215,14 @@ async fn run(cfg: &Config) -> ExitCode {
                     None => std::future::pending().await,
                 }
             } => {}
-            Some(()) = wake_rx.recv() => {
-                if let (Some(b), Some(asleep)) = (&backlight, sleep.wake(Instant::now())) {
-                    b.set(asleep);
+            Some(request) = requests_rx.recv() => {
+                match request {
+                    api::UiRequest::Wake => {
+                        if let (Some(b), Some(asleep)) = (&backlight, sleep.wake(Instant::now())) {
+                            b.set(asleep);
+                        }
+                    }
+                    api::UiRequest::Stop => stop = true,
                 }
                 if !tracker.started() {
                     continue;
@@ -266,6 +273,9 @@ async fn run(cfg: &Config) -> ExitCode {
         for event in update.events {
             debug!("event: {event:?}");
             commands.extend(core.handle(now, event));
+        }
+        if stop {
+            commands.extend(core.handle(now, Event::Stop));
         }
         if update.dac_returned {
             info!("DAC is back");
