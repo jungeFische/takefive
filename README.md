@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="takefive logo: five equal bars in a ring">
+
 # takefive
 
 A lean, bit-perfect music streamer for the Raspberry Pi: Raspberry Pi OS

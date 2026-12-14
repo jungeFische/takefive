@@ -185,6 +185,7 @@ fn router(ctx: Ctx) -> Router {
         .route("/", get(page))
         .route("/app.js", get(script))
         .route("/style.css", get(style))
+        .route("/favicon.svg", get(favicon))
         .route("/api/qr.svg", get(qr))
         .route("/api/power/{action}", post(power))
         .route("/api/wake", post(wake))
@@ -261,6 +262,11 @@ pub fn qr_svg(url: &str) -> Option<String> {
 
 async fn style() -> Response {
     asset("text/css; charset=utf-8", include_str!("ui/style.css"))
+}
+
+/// The logo, the same file as in the README.
+async fn favicon() -> Response {
+    asset("image/svg+xml", include_str!("../docs/logo.svg"))
 }
 
 /// A touch on the kiosk: wakes the display and counts as activity.
@@ -593,7 +599,7 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("<script src=\"/app.js\""), "{page}");
-        for path in ["/app.js", "/style.css"] {
+        for path in ["/app.js", "/style.css", "/favicon.svg"] {
             let r = request(
                 &addr,
                 &format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n"),

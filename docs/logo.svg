@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- takefive: five equal bars, the signal left unchanged. Also the web
+       UI's favicon (src/api.rs). -->
+  <circle cx="32" cy="32" r="29" fill="#111316" stroke="#d9a441" stroke-width="4"/>
+  <g fill="#d9a441">
+    <rect x="14.75" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="22.25" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="29.75" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="37.25" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="44.75" y="22" width="4.5" height="20" rx="2.25"/>
+  </g>
+</svg>
