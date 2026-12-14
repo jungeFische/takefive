@@ -143,11 +143,28 @@ spricht die Fehlersuche über einen Neustart hinweg: Der unsaubere Neustart
 am 14.12.2026 ließ sich nur mit dem Journal des vorherigen
 Starts einordnen. Für flüchtig spricht, dass die Datenpartition dann fast
 nur noch Soloist und die Uhrzeit trägt. Bei Wiedergabe schreibt das
-Journal jetzt etwa 40 KB pro Minute; die letzten Sekunden vor dem Ziehen
-des Steckers fehlen ohnehin (`SyncIntervalSec`, 5 Minuten).
+Journal jetzt etwa 40 KB pro Minute; was in den letzten Minuten vor dem
+Ziehen des Steckers geschrieben wurde, kann ohnehin fehlen (journald
+schreibt spätestens alle 5 Minuten fest, `SyncIntervalSec`).
+
+## Entscheidung (T10.1.4)
+
+Am 14.12.2026. t1000 wird regelmäßig am Stecker ausgeschaltet. Bisher war
+er zweimal ohne Herunterfahren aus (13.12. und 14.12.2026), beide Male ohne
+Befund: Root wurde normal eingehängt, ext4 meldete keine Fehler. Für
+hunderte Stromausfälle im Jahr reicht das als Nachweis nicht.
+
+- **Bis zum Abbild Weg C:** kein Schreibschutz, so wenig Schreiben wie
+  möglich (die Änderungen oben).
+- **Weg A mit dem Abbild (Phase 12):** Overlay aus `raspi-config` und eine
+  kleine Datenpartition für Soloist, `/opt/soloist`, `timesync/clock` und
+  das Journal. Auf der heutigen Karte müsste Root dafür offline verkleinert
+  werden; das Abbild bringt die Partition von Anfang an mit.
+- **Journal dauerhaft,** bei A auf der Datenpartition, damit sich nach dem
+  Ausstecken sehen lässt, was vorher war.
 
 ## Offen
 
-- Aufzeichnung über einige Tage im Alltag (alle Quellen, Kiosk, nachts).
-- Einordnung nach der Aufzeichnung über mehrere Tage prüfen.
-- Wahl des Wegs (A, B oder C, siehe Plan).
+- Aufzeichnung über einige Tage im Alltag, besonders die Minuten vor dem
+  Ausstecken (Leerlauf).
+- Einordnung nach der Aufzeichnung prüfen.
