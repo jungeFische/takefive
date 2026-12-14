@@ -3,15 +3,18 @@
 Auf t1000 ab dem 14.12.2026, um zu entscheiden, ob und wie ein
 schreibgeschütztes Root nötig ist (Plan, Phase 10). Gemessen mit den
 Schreibzählern der Karte (`/sys/block/mmcblk0/stat`), `write_bytes` je
-Prozess (`/proc/<pid>/io`) und `fatrace` (Debian-Paket 0.18.0), das als
-vorübergehender Dienst `tf-fatrace` jeden Schreibzugriff nach `/tmp` (im
-Arbeitsspeicher) protokolliert.
+Prozess (`/proc/<pid>/io`) und `fatrace` (Debian-Paket 0.18.0). fatrace
+protokolliert jeden Schreibzugriff, zuerst als vorübergehender Dienst nach
+`/tmp` (im Arbeitsspeicher). Weil t1000 regelmäßig ausgesteckt wird, läuft es
+seit dem 14.12.2026 als fester Dienst `tf-fatrace` und schreibt nach
+`/var/log/tf-fatrace.log` auf die Karte. Diese Schreibzugriffe werden über
+die Größe des Protokolls herausgerechnet.
 
 **Stand: Zwischenergebnis.** Die erste Messung (etwa eine Stunde) führte zu
 Änderungen, die die Schreiblast senken (T10.1.5, siehe unten), danach wurde
 neu gemessen. Die Aufzeichnung über mehrere Tage läuft. Ein unsauberer
-Neustart von t1000 am 14.12.2026 hat die erste Aufzeichnung
-beendet, sie läuft seit 11:53 Uhr neu.
+Neustart von t1000 am 14.12.2026 (Stecker gezogen) hat die
+erste Aufzeichnung beendet, sie läuft seit 11:53 Uhr neu.
 
 ## Einhängen
 
