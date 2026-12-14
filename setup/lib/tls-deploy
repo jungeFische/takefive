@@ -1,0 +1,19 @@
+#!/bin/bash
+# Copies a certificate from certbot for the takefive core. certbot runs it
+# after every renewal (linked from /etc/letsencrypt/renewal-hooks/deploy),
+# install.sh after the first certificate. RENEWED_LINEAGE is the directory
+# under /etc/letsencrypt/live. The core checks /etc/takefive/tls once a
+# minute and takes the new pair without a restart.
+set -euo pipefail
+
+src="${RENEWED_LINEAGE:?set by certbot to a directory under /etc/letsencrypt/live}"
+dir=/etc/takefive/tls
+install -d -m 750 -o root -g takefive "$dir"
+# New files next to the old ones, then renamed, so that the core never reads
+# half a file. Key first: a new certificate with the old key would be
+# refused, and the core keeps the old pair until both are there.
+install -m 640 -o root -g takefive "$src/privkey.pem" "$dir/.key.pem.new"
+install -m 644 -o root -g takefive "$src/fullchain.pem" "$dir/.cert.pem.new"
+mv -f "$dir/.key.pem.new" "$dir/key.pem"
+mv -f "$dir/.cert.pem.new" "$dir/cert.pem"
+echo "takefive: certificate from $src copied to $dir"

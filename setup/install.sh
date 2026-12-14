@@ -8,7 +8,8 @@
 #
 # Next to setup/, the bundle may hold bin/ (the programs from build/out),
 # packages (their runtime packages), versions (what deploy.sh built) and
-# soloist-api-key (the Soloist API key, mode 600). The script is idempotent:
+# soloist-api-key (the Soloist API key, mode 600) and cloudflare.env (the
+# DNS token for HTTPS, mode 600). The script is idempotent:
 # it only changes what differs and lists what it changed; a second run
 # reports no change. At the end it restarts the services whose program or
 # configuration changed, if they run.
@@ -383,6 +384,66 @@ for unit in "${!program[@]}"; do
     changed "$unit enabled"
   fi
 done
+
+# --- HTTPS: a certificate from Let's Encrypt (Phase 13) ---------------------
+# Only when the configuration asks for it (tls_cert set, a name under hosts)
+# and a Cloudflare token came with deploy.sh or was stored before. certbot
+# from Debian fetches the certificate for the first name under hosts by DNS
+# validation and renews it with its own timer (certbot.timer); the hook
+# tls-deploy copies it for the core, which takes it within a minute. hosts
+# must be written on one line, as in the shipped configuration.
+cfg=/etc/takefive/takefive.toml
+tls_name=$(sed -n 's/^hosts *= *\[ *"\([^"]*\)".*/\1/p' "$cfg" 2>/dev/null | head -1)
+if grep -qE '^tls_cert *= *"[^"]+"' "$cfg" 2>/dev/null && [ -n "$tls_name" ] \
+  && { [ -s "$BUNDLE/cloudflare.env" ] || [ -s /etc/takefive/cloudflare.ini ]; }; then
+  # A value from the bundle's cloudflare.env, quotes removed; never shown.
+  cf() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "$BUNDLE/cloudflare.env" | head -1; }
+  email=""
+  if [ -s "$BUNDLE/cloudflare.env" ]; then
+    email=$(cf CF_DNS_API_EMAIL)
+    ini=$(mktemp)
+    printf 'dns_cloudflare_api_token = %s\n' "$(cf CF_DNS_API_TOKEN)" >"$ini"
+    if ! cmp -s "$ini" /etc/takefive/cloudflare.ini; then
+      install -m 600 -o root -g root "$ini" /etc/takefive/cloudflare.ini
+      changed "/etc/takefive/cloudflare.ini (Cloudflare token for certbot)"
+    fi
+    rm -f "$ini"
+  fi
+  missing=()
+  for p in certbot python3-certbot-dns-cloudflare; do
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
+    changed "packages: ${missing[*]}"
+  fi
+  hook=/etc/letsencrypt/renewal-hooks/deploy/takefive
+  if [ "$(readlink "$hook")" != /usr/local/lib/takefive/tls-deploy ]; then
+    mkdir -p "$(dirname "$hook")"
+    ln -sfn /usr/local/lib/takefive/tls-deploy "$hook"
+    changed "$hook"
+  fi
+  lineage=/etc/letsencrypt/live/$tls_name
+  if [ ! -d "$lineage" ]; then
+    account=(--register-unsafely-without-email)
+    [ -n "$email" ] && account=(-m "$email")
+    # The Cloudflare library in Debian warns about its own version at length.
+    if PYTHONWARNINGS=ignore certbot certonly --quiet --non-interactive --agree-tos "${account[@]}" \
+      --dns-cloudflare --dns-cloudflare-credentials /etc/takefive/cloudflare.ini \
+      --dns-cloudflare-propagation-seconds 30 -d "$tls_name"; then
+      changed "certificate for $tls_name from Let's Encrypt"
+    else
+      echo "install.sh: no certificate for $tls_name; see /var/log/letsencrypt/letsencrypt.log" >&2
+    fi
+  fi
+  if [ -d "$lineage" ] && ! cmp -s "$lineage/fullchain.pem" /etc/takefive/tls/cert.pem; then
+    RENEWED_LINEAGE=$lineage /usr/local/lib/takefive/tls-deploy >/dev/null
+    changed "/etc/takefive/tls (certificate for the core)"
+    # The first certificate usually comes with tls_cert just set, which the
+    # core reads at start. Renewals need no restart.
+    restart_user[takefive.service]=1
+  fi
+fi
 
 # --- Raspberry Pi only -----------------------------------------------------
 if [ "$PI" = 1 ]; then

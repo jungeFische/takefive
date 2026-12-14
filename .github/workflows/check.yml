@@ -35,4 +35,4 @@ jobs:
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y -qq shellcheck
           shellcheck --version
-          shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/*/*.sh setup/install.sh setup/lib/dac-0db setup/lib/soloist-update
+          shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/*/*.sh setup/install.sh setup/lib/dac-0db setup/lib/soloist-update setup/lib/tls-deploy

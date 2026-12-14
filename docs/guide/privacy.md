@@ -12,6 +12,7 @@ connections the player makes:
 | AirPlay | only within your network |
 | Internet radio (mpv) | only the stations in your list; they see your IP address |
 | Kiosk browser (cog) | only the local page |
+| HTTPS (optional) | certbot: Let's Encrypt and Cloudflare's API, only when the certificate is fetched or renewed (about every 60 days). The player's name appears in the public Certificate Transparency logs. |
 | System | package updates from Debian and Raspberry Pi, time via NTP, DNS via your router. NetworkManager's connectivity check is off. |
 
 Building on your computer downloads from crates.io, the Rust project,

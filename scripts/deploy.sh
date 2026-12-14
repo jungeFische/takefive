@@ -1,9 +1,13 @@
 #!/bin/bash
 # Brings takefive onto a device (the Pi or the test VM): the programs built
-# by scripts/build.sh, the setup/ directory and the Soloist API key. On the
-# device setup/install.sh then installs what differs, stores the key if none
-# is stored yet, and restarts the services whose program or configuration
-# changed.
+# by scripts/build.sh, the setup/ directory, the Soloist API key and the
+# Cloudflare token for HTTPS. On the device setup/install.sh then installs
+# what differs, stores the key if none is stored yet, and restarts the
+# services whose program or configuration changed.
+#
+# SOLOIST_KEY_FILE (default ~/.config/soloist/api-key.env) and
+# CLOUDFLARE_ENV_FILE (default ~/.config/takefive/cloudflare.env) name the
+# files with those secrets; /dev/null leaves one out (the test VM, say).
 #
 #   scripts/deploy.sh [user@]host
 #
@@ -50,6 +54,15 @@ keyfile="${SOLOIST_KEY_FILE:-$HOME/.config/soloist/api-key.env}"
 if [ -f "$keyfile" ]; then
   (umask 077 && sed -n 's/^SOLOIST_API_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$keyfile" >"$stage/soloist-api-key")
   [ -s "$stage/soloist-api-key" ] || rm -f "$stage/soloist-api-key"
+fi
+# The Cloudflare token for HTTPS, if there is one on this computer
+# (CLOUDFLARE_ENV_FILE, lines CF_DNS_API_TOKEN="..." and CF_DNS_API_EMAIL="...",
+# the address for the Let's Encrypt account). install.sh uses it only when
+# the device's configuration asks for HTTPS (tls_cert).
+cffile="${CLOUDFLARE_ENV_FILE:-$HOME/.config/takefive/cloudflare.env}"
+if [ -f "$cffile" ]; then
+  (umask 077; grep -E '^CF_DNS_API_(TOKEN|EMAIL)=' "$cffile" >"$stage/cloudflare.env") || true
+  [ -s "$stage/cloudflare.env" ] || rm -f "$stage/cloudflare.env"
 fi
 # shellcheck disable=SC2086 # a list of package names
 printf '%s\n' ${EXTRA_PACKAGES:-} >>"$stage/packages"

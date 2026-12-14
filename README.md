@@ -64,8 +64,9 @@ the bit-perfect check of the audio chain.
 
 No telemetry, no account of its own. The player connects only to what the
 sources need (Qobuz, Spotify, the radio stations), to Spotify for Soloist
-updates, and to Debian and Raspberry Pi for system updates. Browsers connect
-only to the player. Details: [Privacy](docs/guide/privacy.md).
+updates, and to Debian and Raspberry Pi for system updates. With the
+optional HTTPS, it also talks to Let's Encrypt and Cloudflare about every 60
+days. Browsers connect only to the player. Details: [Privacy](docs/guide/privacy.md).
 
 ## Notes
 

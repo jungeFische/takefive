@@ -94,3 +94,50 @@ continue with [Sources](sources.md).
 
 If you connect the display later, run `scripts/deploy.sh` again so that it
 sets up the kiosk.
+
+## Optional: HTTPS under your own domain
+
+If your home network's DNS gives the player a name under a domain of yours,
+say `player.example.org`, the player can serve its page over HTTPS with a
+certificate from Let's Encrypt. It fetches and renews the certificate
+itself (certbot, DNS validation). This works with domains whose DNS is at
+Cloudflare. `player.local`, `localhost` and IP addresses keep using HTTP.
+
+Before you start, know that:
+
+- the name `player.example.org` will be listed in the public Certificate
+  Transparency logs (its address will not);
+- the Cloudflare token lives on the player, and it can change every record
+  of the domain.
+
+1. In Cloudflare, create an API token with the permissions *Zone · Zone ·
+   Read* and *Zone · DNS · Edit*, for this zone only. On your computer, put
+   it into `~/.config/takefive/cloudflare.env`, readable only by you:
+
+   ```sh
+   CF_DNS_API_TOKEN="..."
+   CF_DNS_API_EMAIL="you@example.org"   # optional: contact for Let's Encrypt
+   ```
+
+   ```sh
+   chmod 600 ~/.config/takefive/cloudflare.env
+   ```
+
+2. On the player, in `/etc/takefive/takefive.toml`, under `[http]`:
+
+   ```toml
+   hosts = ["player.example.org"]
+   tls_cert = "/etc/takefive/tls/cert.pem"
+   tls_key = "/etc/takefive/tls/key.pem"
+   ```
+
+3. Run `scripts/deploy.sh admin@player.local` again. It installs certbot,
+   fetches the certificate for the first name under `hosts` and restarts
+   the takefive core.
+
+4. Open `https://player.example.org/`. A request over HTTP for that name is
+   redirected to HTTPS.
+
+certbot renews the certificate on its own about every 60 days; the core
+takes the new one within a minute, without a restart. From 14 days before
+the end of a certificate the core warns in its log.

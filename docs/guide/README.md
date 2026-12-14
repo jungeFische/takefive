@@ -6,7 +6,8 @@ SSH.
 
 1. [What you need](requirements.md): hardware, your computer, and what
    takefive deliberately does not do
-2. [Setting up](setup.md): write the SD card, build, install
+2. [Setting up](setup.md): write the SD card, build, install; optionally
+   HTTPS under your own domain
 3. [Sources](sources.md): Qobuz, Spotify, AirPlay and internet radio
 4. [Everyday use](using.md): the web page, the touch display, switching off
 5. [Maintenance](maintenance.md): updates, renaming, backups

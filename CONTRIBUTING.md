@@ -39,7 +39,7 @@ checks that CI runs:
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
-shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/*/*.sh setup/install.sh setup/lib/dac-0db setup/lib/soloist-update
+shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/*/*.sh setup/install.sh setup/lib/dac-0db setup/lib/soloist-update setup/lib/tls-deploy
 ```
 
 The core is Rust (edition 2024) without native dependencies; it talks to

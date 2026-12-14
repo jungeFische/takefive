@@ -91,5 +91,27 @@ Name im DNS des Heimnetzes steht hier als `t1000.example.org`.
 | `url` im Zustand (QR-Code im Kiosk) | `https://t1000.example.org/` |
 | Wiedergabe (Qobuz, 176,4 kHz) während des Neustarts | lief weiter, danach wieder auf dem DAC |
 
-Noch offen (S13.3, S13.4): Kopie nach dem Erneuern durch einen Hook,
-Handy, Server-Sent Events über HTTPS, Mitschnitt der Verbindungen.
+## Erneuern auf t1000 (S13.3)
+
+Am 15.12.2026 nach dem Verteilen von S13.3 (`install.sh` legt den Hook
+`/etc/letsencrypt/renewal-hooks/deploy/takefive` an; Token, Pakete und
+Zertifikat waren schon da):
+
+| Schritt | Ergebnis |
+| --- | --- |
+| `certbot renew --dry-run` (Testumgebung) | erfolgreich |
+| `certbot renew --force-renewal` (echt) | neues Zertifikat, Hook: „certificate … copied to /etc/takefive/tls“ |
+| Kern | liefert das neue Zertifikat binnen einer Minute aus, gleiche PID, „valid for 89 more days“ |
+| `certbot renew` ohne Fälligkeit (wie `certbot.timer` zweimal täglich) | keine einzige Verbindung nach außen („not yet due“) |
+
+`certbot renew` ohne Terminal wartet vorher zufällig bis zu acht Minuten;
+`certbot.timer` schaltet das mit `--no-random-sleep-on-renew` ab und
+verteilt selbst.
+
+In der VM (ohne Token, `CLOUDFLARE_ENV_FILE=/dev/null`) ließ `install.sh`
+certbot unberührt; der Hook, mit einem nachgestellten Verzeichnis von
+certbot aufgerufen, legte das Paar mit den richtigen Rechten ab (750, 640,
+Gruppe `takefive`), und der Kern nahm es ohne Neustart.
+
+Noch offen (S13.4): Handy, Server-Sent Events über HTTPS, Mitschnitt der
+Verbindungen.
