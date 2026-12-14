@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <!-- Social preview of the takefive repository (1280x640), uploaded in the
+       repository settings. The logo is a copy of logo.svg; the text needs
+       Helvetica Neue (macOS). Rendered with resvg:
+       resvg social-preview.svg social-preview.png -->
+  <rect width="1280" height="640" fill="#111316"/>
+  <g transform="translate(134 190) scale(4.0625)">
+    <circle cx="32" cy="32" r="29" fill="#111316" stroke="#d9a441" stroke-width="4"/>
+  <g fill="#d9a441">
+    <rect x="14.75" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="22.25" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="29.75" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="37.25" y="22" width="4.5" height="20" rx="2.25"/>
+    <rect x="44.75" y="22" width="4.5" height="20" rx="2.25"/>
+  </g>
+  </g>
+  <g font-family="Helvetica Neue" fill="#e8e6e3">
+    <text x="458" y="272" font-size="132" font-weight="700" letter-spacing="-2">takefive</text>
+    <text x="462" y="342" font-size="38" fill="#9a9890">A lean, bit-perfect music streamer</text>
+    <text x="462" y="390" font-size="38" fill="#9a9890">for the Raspberry Pi</text>
+    <text x="462" y="458" font-size="25" fill="#d9a441" letter-spacing="0.3">Qobuz Connect · Spotify Connect · AirPlay 2 · Internet radio</text>
+  </g>
+</svg>
