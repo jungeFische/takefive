@@ -7,3 +7,5 @@ CLAUDE.local.md
 *.local.env
 # Private working docs, an own git repository (CLAUDE.md)
 /docs-local/
+# What scripts/image/ and the image workflow produce
+/dist/

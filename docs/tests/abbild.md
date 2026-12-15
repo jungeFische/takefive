@@ -54,3 +54,18 @@ mehr, das übernimmt der Imager.
 Danach auf t1000, ohne laufende Wiedergabe: dieselben 3 Änderungen, pibuz
 und der Kiosk neu gestartet, der zweite Lauf meldet `no change`. Alle
 Dienste laufen, auch `kiosk.service`; pibuz heißt weiter `t1000`.
+
+## Packen (S12.3)
+
+Am 15.12.2026 in der VM mit demselben Bündel: `make-image.sh` lädt die Basis
+aus dem Zwischenspeicher, richtet ein, schreibt die Paketliste (870 Pakete)
+und die Versionen, gibt die freien Blöcke von Root mit `fstrim` frei und
+packt mit `xz -6` auf 4 Kernen. Dauer 4 min 18 s.
+
+| Datei | Größe |
+| --- | --- |
+| `takefive-test.img.xz` | 929 MB gepackt (Grenze 2 GB), `xz -t` sauber |
+| entpackt | 4,2 GB (Basis 3,1 GB und 1 GB mehr Root); so viel schreibt der Imager auf die Karte |
+
+Das Quellarchiv (`scripts/image/sources.sh`) auf dem Mac: takefive, pibuz,
+shairport-sync und nqptp in den festgelegten Versionen, 2 MB.

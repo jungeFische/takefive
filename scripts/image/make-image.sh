@@ -5,7 +5,11 @@
 # second run must report no change. What install.sh leaves to the device's
 # start (display, DAC, Wi-Fi, name, Soloist) stays open.
 #
-#   sudo scripts/image/make-image.sh BUNDLE OUT.img
+#   sudo scripts/image/make-image.sh BUNDLE DIR NAME
+#
+# Writes to DIR: NAME.img.xz (the image, checked with xz -t), NAME.versions
+# (the bundle's versions and the base) and NAME.packages (every Debian
+# package in the image, with its version).
 #
 # Runs as root on Linux arm64 (the test VM, GitHub's ubuntu-24.04-arm), so
 # that the chroot runs without emulation. Needs curl, xz, sfdisk, e2fsprogs.
@@ -14,8 +18,10 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BUNDLE="$(cd "${1:?usage: make-image.sh BUNDLE OUT.img}" && pwd)"
-OUT="${2:?usage: make-image.sh BUNDLE OUT.img}"
+usage="usage: make-image.sh BUNDLE DIR NAME"
+BUNDLE="$(cd "${1:?$usage}" && pwd)"
+DIR="${2:?$usage}"
+NAME="${3:?$usage}"
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "runs on arm64 only" >&2; exit 1; }
 [ -x "$BUNDLE/setup/install.sh" ] || { echo "$BUNDLE is no bundle (scripts/bundle.sh)" >&2; exit 1; }
@@ -26,7 +32,8 @@ GROW="${ROOT_GROW_MB:-1024}"
 
 # --- The base, checked -----------------------------------------------------
 base="$CACHE/$(basename "$BASE_URL")"
-mkdir -p "$CACHE"
+mkdir -p "$CACHE" "$DIR"
+OUT="$DIR/$NAME.img"
 if ! echo "$BASE_SHA256  $base" | sha256sum -c --status 2>/dev/null; then
   echo "loading $(basename "$BASE_URL")"
   curl -fsSL -o "$base.part" "$BASE_URL"
@@ -43,7 +50,7 @@ loop=$(losetup -P --show -f "$OUT")
 mnt=$(mktemp -d)
 cleanup() {
   for m in run dev/pts dev sys proc boot/firmware ""; do
-    mountpoint -q "$mnt/$m" && umount "$mnt/$m"
+    if mountpoint -q "$mnt/$m"; then umount "$mnt/$m"; fi
   done
   losetup -d "$loop"
   rmdir "$mnt"
@@ -96,5 +103,20 @@ if [ "${#problems[@]}" -gt 0 ]; then
   printf 'image: %s\n' "${problems[@]}" >&2
   exit 1
 fi
+# --- What is in it ----------------------------------------------------------
+# shellcheck disable=SC2016 # a dpkg-query format, not a shell expansion
+chroot "$mnt" dpkg-query -W -f '${Package} ${Version}\n' >"$DIR/$NAME.packages"
+{
+  cat "$BUNDLE/versions"
+  echo "base: $(basename "$BASE_URL") (sha256 ${BASE_SHA256:0:12})"
+} >"$DIR/$NAME.versions"
 df -h "$mnt" | tail -1 | awk '{print "root: " $3 " used, " $4 " free"}'
-echo "image: $OUT"
+
+# --- Pack: free blocks as holes, so that they pack to nothing ---------------
+fstrim "$mnt"
+cleanup
+trap - EXIT
+echo "packing $NAME.img.xz"
+xz -T0 -6 -f "$OUT"
+xz -t "$OUT.xz"
+echo "image: $OUT.xz, $(stat -c %s "$OUT.xz") bytes"
