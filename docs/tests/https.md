@@ -1,4 +1,4 @@
-# HTTPS im Kern (S13.2)
+# HTTPS (Phase 13)
 
 ## In der VM mit selbst signiertem Zertifikat
 
@@ -113,5 +113,40 @@ certbot unberührt; der Hook, mit einem nachgestellten Verzeichnis von
 certbot aufgerufen, legte das Paar mit den richtigen Rechten ab (750, 640,
 Gruppe `takefive`), und der Kern nahm es ohne Neustart.
 
-Noch offen (S13.4): Handy, Server-Sent Events über HTTPS, Mitschnitt der
-Verbindungen.
+## Abnahme auf t1000 (S13.4)
+
+Am 15.12.2026, während Qobuz spielte (pibuz, 44,1 kHz).
+
+**Ergebnis: bestanden.**
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Handy (WLAN zu Hause) öffnet `https://t1000.example.org/` | ohne Warnung, die Anzeige folgt Titelwechseln (Server-Sent Events über HTTPS) |
+| Mac: `/api/events` über HTTPS | erste Zustandsmeldung sofort |
+| Kiosk | zeigt weiter `http://localhost/` (cog) |
+| QR-Code | `https://t1000.example.org/` (`url` im Zustand), `/api/qr.svg` über HTTPS 200 |
+| `certbot renew --force-renewal` während der Wiedergabe | neues Zertifikat binnen einer Minute ausgeliefert, Kern nicht neu gestartet; Route unverändert, keine Meldungen von PipeWire, WirePlumber oder pibuz; beim Hören kein Stocken |
+
+### Mitschnitt der Verbindungen
+
+Mit `tcpdump` (vorübergehend installiert, danach entfernt) während
+`certbot renew --dry-run`: DNS, neue TCP-Verbindungen (IPv4 und IPv6) und
+UDP auf 443.
+
+| Was | Ziel |
+| --- | --- |
+| DNS-Anfragen (über den Router) | `acme-staging-v02.api.letsencrypt.org`, `api.cloudflare.com` (je A und AAAA) |
+| neue Verbindungen | 172.65.46.172:443 (Let's Encrypt, Testumgebung), 104.19.192.175:443 und 104.19.192.177:443 (API von Cloudflare) |
+| QUIC | keine |
+
+Beim echten Erneuern dieselbe Abfolge mit `acme-v02.api.letsencrypt.org`
+(172.65.32.248, mit `ss` während `--force-renewal` gesehen). Ein
+`certbot renew` ohne fälliges Zertifikat, wie `certbot.timer` es zweimal
+täglich startet, verbindet sich gar nicht.
+
+Ein erster Versuch nur mit `ss` (alle 0,1 s) sah die Aufrufe an Cloudflare
+nicht: Sie sind kürzer. certbot selbst protokolliert nur die Verbindungen
+zu Let's Encrypt.
+
+Für die Tests sind diese Woche vier Zertifikate für den Namen entstanden;
+Let's Encrypt erlaubt fünf gleiche pro Woche.
