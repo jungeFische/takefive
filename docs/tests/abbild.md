@@ -1,0 +1,56 @@
+# Abbild (Phase 12)
+
+## Einrichtung im chroot (S12.2)
+
+Am 15.12.2026 in der arm64-VM (Debian Trixie, UTM, ohne Emulation) mit
+[`scripts/image/make-image.sh`](../../scripts/image/make-image.sh) und einem
+Bündel aus [`scripts/bundle.sh`](../../scripts/bundle.sh) (takefive bei
+`629f4a6` mit den Änderungen aus S12.2, pibuz 2.8.1, shairport-sync 5.6.3,
+nqptp 1.2.9).
+
+Basis: `2026-12-15-raspios-trixie-arm64-lite.img.xz`
+([`base.env`](../../scripts/image/base.env)), SHA-256 geprüft. Boot (FAT,
+512 MB) und Root (ext4, 2,4 GB), Root um 1 GB vergrößert.
+
+`install.sh` erkennt den chroot daran, dass kein systemd läuft
+(`/run/systemd/system` fehlt; das Skript hängt ein leeres `/run` ein). Dann
+richtet es nur ein und startet nichts.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Erster Lauf | 69 Änderungen: Pakete (PipeWire, mpv, cog), Programme, Konfiguration, Benutzer `takefive` und `kiosk`, Units eingeschaltet, `config.txt` |
+| Zweiter Lauf | `install.sh: no change` |
+| Root danach | 2,2 GB belegt, 947 MB frei |
+| `machine-id` | `uninitialized`, wie in der Basis (Zeichen für den ersten Start) |
+| SSH-Host-Schlüssel, cloud-init | keine im Abbild, cloud-init nicht gelaufen und nicht abgeschaltet |
+| Soloist | nicht im Abbild, `soloist.service` nicht eingeschaltet (S12.4) |
+
+## Erster Start im Container (S12.2)
+
+Eine Kopie des Abbilds, Root und Boot eingehängt, gestartet mit
+`systemd-nspawn --boot --private-network`. Was einen Pi braucht, fehlt
+dabei: Kernel, Firmware, Audio, Display, WLAN.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Erster Start | `machine-id` neu gesetzt, SSH-Host-Schlüssel erzeugt |
+| Dienste von `takefive` | PipeWire, WirePlumber, pibuz, shairport-sync, mpv und der Kern laufen. Der Kern antwortet auf `/api/state` |
+| Name | pibuz übernimmt den Hostnamen beim Start (`qconnect.device_name = raspberrypi`) |
+| Kiosk | eingeschaltet, ohne Display übersprungen (`Result: exec-condition`), nicht fehlgeschlagen |
+| Fehlgeschlagen | nur, was im Container fehlt: `rpi-eeprom-update`, `systemd-growfs-root`, `systemd-remount-fs`, zram |
+| Wartet | `systemd-networkd-wait-online` ohne Netz, dahinter cloud-init und nqptp |
+
+Ein erster Versuch ohne `--private-network` teilte sich das Netz mit der VM:
+ssh und nqptp fanden ihre Ports belegt, avahi wich auf `raspberrypi-N` aus.
+Für den Container also immer ohne Netz.
+
+## Auf einem laufenden Gerät (S12.2)
+
+`deploy.sh` auf die Test-VM, auf der takefive schon lief: 3 Änderungen
+(`kiosk.service`, `pibuz.service`, `versions`), der zweite Lauf meldet
+`no change`. Die Zeitzone bleibt, wie sie ist; `install.sh` setzt sie nicht
+mehr, das übernimmt der Imager.
+
+Danach auf t1000, ohne laufende Wiedergabe: dieselben 3 Änderungen, pibuz
+und der Kiosk neu gestartet, der zweite Lauf meldet `no change`. Alle
+Dienste laufen, auch `kiosk.service`; pibuz heißt weiter `t1000`.

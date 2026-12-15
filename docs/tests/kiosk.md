@@ -31,7 +31,9 @@ Ersatzzeichen. Jetzt ein eingebettetes SVG, unabhängig von Schriften.
 System-Dienst unter dem eigenen Benutzer `kiosk` (Gruppen `video`, `render`,
 `input`). `install.sh` legt Benutzer und Pakete nur an, wenn am DSI-Anschluss
 ein Display hängt, und schaltet den Dienst dann ein. Er wartet, bis der Kern
-antwortet.
+antwortet. Seit S12.2 (15.12.2026) richtet `install.sh` den Kiosk auf jedem
+Pi ein, und die Unit prüft beim Start selbst, ob ein Display angeschlossen
+ist (`ExecCondition`). Das Abbild aus Phase 12 kennt das Gerät noch nicht.
 
 | Prüfung | Ergebnis |
 | --- | --- |

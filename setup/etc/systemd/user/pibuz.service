@@ -16,6 +16,10 @@ Type=simple
 # during playback, about 100 lines a minute, each to the journal and to its
 # own log file: most of what reached the SD card (S10.1).
 Environment=RUST_LOG=warn
+# The name in the Qobuz app is the host name, like the other sources, taken
+# at each start (an image gets its name only on the device). "system" would
+# mean pibuz's default, "Pibuz (<host name>)".
+ExecStartPre=/usr/local/bin/pibuz settings set qconnect.device_name %H
 ExecStart=/usr/local/bin/pibuz run
 Restart=on-failure
 RestartSec=10

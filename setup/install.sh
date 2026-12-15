@@ -15,20 +15,25 @@
 # configuration changed, if they run.
 #
 # Works on the Raspberry Pi (Raspberry Pi OS Lite, Trixie) and in the test VM
-# (Debian Trixie); Pi-only parts are marked.
+# (Debian Trixie); Pi-only parts are marked. It also runs in a chroot of the
+# Raspberry Pi OS image (Phase 12), without a running systemd and without the
+# device: it then only sets things up, starts nothing, and leaves what depends
+# on the device (display, DAC, Wi-Fi, name, Soloist) to the device's start.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BUNDLE="$(dirname "$HERE")"
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
+# Running on the device, or in a chroot of the image (no systemd running).
+ONLINE=0
+[ -d /run/systemd/system ] && ONLINE=1
+# Raspberry Pi OS, also in a chroot of its image.
 PI=0
-grep -q "Raspberry Pi" /proc/device-tree/model 2>/dev/null && PI=1
-# A display on the DSI connector (the 7" touch display): then the kiosk.
-KIOSK=0
-if [ "$PI" = 1 ] && grep -qx connected /sys/class/drm/card*-DSI-*/status 2>/dev/null; then
-  KIOSK=1
-fi
+[ -f /boot/firmware/config.txt ] && PI=1
+# systemctl enable with --now on the device, without in a chroot.
+now=()
+[ "$ONLINE" = 1 ] && now=(--now)
 
 changes=()
 changed() { changes+=("$1"); echo "  changed: $1"; }
@@ -37,7 +42,9 @@ reboot_needed=0
 declare -A restart_user=() restart_system=()
 
 # --- Safety first: never lock the admin out --------------------------------
-# sshd will accept keys only. The user who called sudo must have one.
+# sshd will accept keys only. The user who called sudo must have one. In the
+# image there is no admin yet: the Imager sets one up, with the key the guide
+# asks for.
 admin="${SUDO_USER:-}"
 if [ -n "$admin" ] && [ "$admin" != root ]; then
   keys="$(getent passwd "$admin" | cut -d: -f6)/.ssh/authorized_keys"
@@ -54,9 +61,10 @@ packages=(
   mpv python3
   "$@"
 )
-# The kiosk browser; libgles2 is only a recommendation of cog, but its
-# renderer crashes without it (S8.1).
-[ "$KIOSK" = 1 ] && packages+=(cog libgles2)
+# The kiosk browser on every Pi; it starts only with a display (kiosk.service).
+# libgles2 is only a recommendation of cog, but its renderer crashes without
+# it (S8.1).
+[ "$PI" = 1 ] && packages+=(cog libgles2)
 [ -f "$BUNDLE/packages" ] && mapfile -t -O "${#packages[@]}" packages < <(grep -v '^$' "$BUNDLE/packages")
 missing=()
 for p in "${packages[@]}"; do
@@ -145,19 +153,19 @@ if [ -e /etc/systemd/journald.conf.d/takefive-test.conf ]; then
   touched[journald]=1
 fi
 
-[ -n "${touched[sysctl]:-}" ] && sysctl -q --system
-if [ -n "${touched[journald]:-}" ]; then
-  mkdir -p /var/log/journal
-  systemctl restart systemd-journald
+mkdir -p /var/log/journal
+# In the image all of this takes effect at the first start. sshd -t needs the
+# host keys, which the device makes at its first start.
+if [ "$ONLINE" = 1 ]; then
+  [ -n "${touched[sysctl]:-}" ] && sysctl -q --system
+  [ -n "${touched[journald]:-}" ] && systemctl restart systemd-journald
+  if [ -n "${touched[sshd]:-}" ]; then
+    sshd -t
+    systemctl reload ssh
+  fi
+  [ -n "${touched[udev]:-}" ] && udevadm control --reload
+  [ -n "${touched[system]:-}" ] && systemctl daemon-reload
 fi
-if [ -n "${touched[sshd]:-}" ]; then
-  sshd -t
-  systemctl reload ssh
-fi
-if [ -n "${touched[udev]:-}" ]; then
-  udevadm control --reload
-fi
-[ -n "${touched[system]:-}" ] && systemctl daemon-reload
 # A new PipeWire configuration means a new audio stack, and the sources and
 # the core lose their streams with it: all of them start anew.
 if [ -n "${touched[pipewire]:-}" ]; then
@@ -168,14 +176,16 @@ if [ -n "${touched[pipewire]:-}" ]; then
 fi
 
 # --- File system: few writes to the SD card --------------------------------
-if ! findmnt -no OPTIONS / | tr ',' '\n' | grep -qx noatime; then
-  if awk '$2 == "/" && $1 !~ /^#/ {found=1} END {exit !found}' /etc/fstab; then
-    sed -i -E '/^[^#]\S*\s+\/\s/ { /noatime/! s/^(\S+\s+\/\s+\S+\s+)(\S+)/\1\2,noatime/ }' /etc/fstab
-  fi
+if awk '$2 == "/" && $1 !~ /^#/ && $4 !~ /noatime/ {found=1} END {exit !found}' /etc/fstab; then
+  sed -i -E '/^[^#]\S*\s+\/\s/ { /noatime/! s/^(\S+\s+\/\s+\S+\s+)(\S+)/\1\2,noatime/ }' /etc/fstab
+  changed "/etc/fstab: / with noatime"
+fi
+if [ "$ONLINE" = 1 ] && ! findmnt -no OPTIONS / | tr ',' '\n' | grep -qx noatime; then
   mount -o remount,noatime /
   changed "/ mounted with noatime"
 fi
-if [ "$(findmnt -no FSTYPE /tmp)" != tmpfs ]; then
+if [ "$(systemctl is-enabled tmp.mount 2>/dev/null)" = masked ] \
+  || { [ "$ONLINE" = 1 ] && [ "$(findmnt -no FSTYPE /tmp)" != tmpfs ]; }; then
   systemctl unmask -q tmp.mount
   systemctl enable -q tmp.mount
   changed "/tmp in memory (tmp.mount, after reboot)"
@@ -193,25 +203,22 @@ if [ -e /var/lib/cloud/instance/boot-finished ] && [ ! -e /etc/cloud/cloud-init.
 fi
 
 # --- Time ------------------------------------------------------------------
-if [ "$(timedatectl show -p Timezone --value)" != Europe/Berlin ]; then
-  timedatectl set-timezone Europe/Berlin
-  changed "time zone Europe/Berlin"
-fi
+# The time zone is the Imager's (cloud-init), not this script's.
 if ! systemctl is-enabled -q systemd-timesyncd 2>/dev/null; then
-  systemctl enable -q --now systemd-timesyncd
+  systemctl enable -q "${now[@]}" systemd-timesyncd
   changed "systemd-timesyncd enabled"
 fi
 
 # --- Name in the network ---------------------------------------------------
 if ! systemctl is-enabled -q avahi-daemon; then
-  systemctl enable -q --now avahi-daemon
+  systemctl enable -q "${now[@]}" avahi-daemon
   changed "avahi-daemon enabled"
 fi
 
 # --- DAC at 0 dB: the amplifier sets the level (risk test R1) --------------
 # alsa-restore.service would store the mixer at shutdown and restore it at
 # boot, after the udev rule. The rule alone decides: every USB card comes up
-# at 0 dB.
+# at 0 dB. Cards plugged in now are set here; in the image there are none.
 for unit in alsa-restore.service alsa-state.service; do
   if [ "$(systemctl is-enabled "$unit" 2>/dev/null)" != masked ]; then
     systemctl mask -q "$unit"
@@ -219,6 +226,7 @@ for unit in alsa-restore.service alsa-state.service; do
   fi
 done
 for c in /proc/asound/card[0-9]*; do
+  [ "$ONLINE" = 1 ] || break
   [ -e "$c/usbid" ] || continue
   n="${c##*card}"
   before="$(amixer -c "$n" contents 2>/dev/null | md5sum)"
@@ -239,10 +247,10 @@ fi
 # PipeWire and pibuz's output thread would run at normal priority and drop
 # out under load (T2.3.4). pam_limits applies it when the user manager
 # starts, so a change needs a reboot (or a restart of user@<uid>).
-# Group video, with the display: the core switches the backlight off and on
-# (/sys/class/backlight/*/brightness belongs to video, S8.3).
+# Group video, on the Pi: with a display the core switches the backlight off
+# and on (/sys/class/backlight/*/brightness belongs to video, S8.3).
 groups=(audio pipewire)
-[ "$KIOSK" = 1 ] && groups+=(video)
+[ "$PI" = 1 ] && groups+=(video)
 for group in "${groups[@]}"; do
   if ! id -nG takefive | tr ' ' '\n' | grep -qx "$group"; then
     usermod -aG "$group" takefive
@@ -250,14 +258,25 @@ for group in "${groups[@]}"; do
     reboot_needed=1
   fi
 done
+# Linger: what loginctl writes, and on the device it also starts takefive's
+# user manager.
 if [ ! -e /var/lib/systemd/linger/takefive ]; then
-  loginctl enable-linger takefive
+  if [ "$ONLINE" = 1 ]; then
+    loginctl enable-linger takefive
+  else
+    install -D -m 644 /dev/null /var/lib/systemd/linger/takefive
+  fi
   changed "linger for takefive"
 fi
 uid=$(id -u takefive)
-for _ in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
-T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
-  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+if [ "$ONLINE" = 1 ]; then
+  for _ in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
+  T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+else
+  # Without a user manager systemctl --user works on the unit files only.
+  T() { runuser -u takefive -- env SYSTEMD_OFFLINE=1 "$@"; }
+fi
 home=$(getent passwd takefive | cut -d: -f6)
 # Units of earlier versions in takefive's home would hide those in /etc.
 for old in pibuz.service pibuz.service.d soloist.service; do
@@ -269,7 +288,7 @@ for old in pibuz.service pibuz.service.d soloist.service; do
     touched[user]=1
   fi
 done
-[ -n "${touched[user]:-}" ] && T systemctl --user daemon-reload
+[ "$ONLINE" = 1 ] && [ -n "${touched[user]:-}" ] && T systemctl --user daemon-reload
 
 # --- PipeWire for takefive only --------------------------------------------
 # Debian enables PipeWire for every user. An SSH session of the admin would
@@ -293,10 +312,11 @@ done
 # --- Sources and the core (S3.3) -------------------------------------------
 # The programs come from deploy.sh (build/out), Soloist from soloist-update.
 # Each part is set up once its program is there. The device name everywhere
-# is the host name: shairport-sync ("%H"), Soloist ("-n %H") and pibuz
-# (qconnect.device_name). After renaming the host: this script, then reboot.
+# is the host name, taken when the source starts: shairport-sync ("%H"),
+# Soloist ("-n %H") and pibuz (qconnect.device_name, pibuz.service). After
+# renaming the host: reboot.
 if [ -x /usr/local/bin/nqptp ] && ! systemctl is-enabled -q nqptp 2>/dev/null; then
-  systemctl enable -q --now nqptp
+  systemctl enable -q "${now[@]}" nqptp
   changed "nqptp enabled"
 fi
 
@@ -321,19 +341,17 @@ if [ -x /usr/local/bin/pibuz ]; then
   pibuz_set audio.cache_to_disk false
   # The amplifier sets the level; the app's slider changes nothing.
   pibuz_set qconnect.volume_mode external
-  # The name in the Qobuz app is the host name, like the other sources.
-  # "system" would mean pibuz's default, "Pibuz (<host name>)".
-  pibuz_set qconnect.device_name "$(hostname)"
 fi
 
 # Soloist: /opt/soloist belongs to takefive, so soloist-update can swap the
-# binary (S5.2). The first download happens here.
+# binary (S5.2). The first download happens here, never in the image: Soloist
+# may not be passed on.
 if [ "$(stat -c %U /opt/soloist 2>/dev/null)" != takefive ]; then
   install -d -o takefive -g takefive /opt/soloist
   chown -R takefive:takefive /opt/soloist
   changed "/opt/soloist owned by takefive"
 fi
-if [ ! -x /opt/soloist/soloist ]; then
+if [ "$ONLINE" = 1 ] && [ ! -x /opt/soloist/soloist ]; then
   T /usr/local/lib/takefive/soloist-update
   changed "Soloist downloaded"
 fi
@@ -380,7 +398,7 @@ for unit in "${!program[@]}"; do
   state=$(T systemctl --user is-enabled "$unit" 2>/dev/null || true)
   [ "$state" = masked ] && continue
   if [ "$state" != enabled ]; then
-    T systemctl --user enable -q --now "$unit"
+    T systemctl --user enable -q "${now[@]}" "$unit"
     changed "$unit enabled"
   fi
 done
@@ -461,8 +479,8 @@ if [ "$PI" = 1 ]; then
     reboot_needed=1
   fi
   # Wi-Fi power saving: the default above covers new connections; existing
-  # ones may carry their own value.
-  if command -v nmcli >/dev/null; then
+  # ones may carry their own value. The image has none yet.
+  if [ "$ONLINE" = 1 ] && command -v nmcli >/dev/null; then
     [ -n "${touched[nm]:-}" ] && nmcli general reload conf
     while IFS=: read -r name type; do
       [ "$type" = 802-11-wireless ] || continue
@@ -475,10 +493,11 @@ if [ "$PI" = 1 ]; then
 fi
 
 # --- Kiosk on the 7" display (S8.2) -----------------------------------------
-# Only with a display on the DSI connector; a masked unit stays off. Started
-# without waiting: it waits for the core itself. Its own system user, so
-# that the browser sees nothing of takefive.
-if [ "$KIOSK" = 1 ]; then
+# On every Pi; it starts only with a display on the DSI connector
+# (kiosk.service). A masked unit stays off. Started without waiting: it waits
+# for the core itself. Its own system user, so that the browser sees nothing
+# of takefive.
+if [ "$PI" = 1 ]; then
   if ! id kiosk >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/kiosk --no-create-home \
       --shell /usr/sbin/nologin --groups video,render,input kiosk
@@ -486,13 +505,15 @@ if [ "$KIOSK" = 1 ]; then
   fi
   state=$(systemctl is-enabled kiosk.service 2>/dev/null || true)
   if [ "$state" != masked ] && [ "$state" != enabled ]; then
-    systemctl enable -q --now --no-block kiosk.service
+    systemctl enable -q "${now[@]}" --no-block kiosk.service
     changed "kiosk.service enabled"
   fi
 fi
 
 # --- Restart what changed --------------------------------------------------
-# try-restart: a service that does not run stays off.
+# try-restart: a service that does not run stays off. Nothing runs in the
+# image.
+[ "$ONLINE" = 1 ] || { restart_system=(); restart_user=(); reboot_needed=0; }
 for u in "${!restart_system[@]}"; do
   systemctl try-restart "$u" && echo "  restarted: $u"
 done

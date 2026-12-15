@@ -33,20 +33,11 @@ SSH=(ssh ${KEY[@]+"${KEY[@]}"} -o BatchMode=yes "$HOST")
 SSH_TTY=(ssh ${KEY[@]+"${KEY[@]}"} "$HOST")
 [ -t 0 ] && SSH_TTY=(ssh -t ${KEY[@]+"${KEY[@]}"} "$HOST")
 
-# The bundle: setup/, bin/, packages, versions.
+# The bundle: setup/, bin/, packages, versions (scripts/bundle.sh).
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp -R "$ROOT/setup" "$stage/"
-mkdir "$stage/bin"
-: >"$stage/packages"
-for dir in "$ROOT"/build/out/*/; do
-  name=$(basename "$dir")
-  [ -f "$dir/bin/$name" ] || continue
-  cp "$dir/bin/$name" "$stage/bin/"
-  cat "$dir/runtime-packages.txt" >>"$stage/packages"
-  printf '%s: %s (sha256 %s)\n' "$name" "$(head -1 "$dir/VERSION")" \
-    "$(shasum -a 256 "$dir/bin/$name" | cut -c1-12)" >>"$stage/versions"
-done
+# shellcheck disable=SC2086 # a list of package names
+"$ROOT/scripts/bundle.sh" "$stage" ${EXTRA_PACKAGES:-}
 # Soloist's API key, if there is one on this computer
 # (SOLOIST_KEY_FILE, a line SOLOIST_API_KEY="..."). install.sh stores it; the
 # bundle is removed right after. The stage directory is only readable by us.
@@ -64,10 +55,6 @@ if [ -f "$cffile" ]; then
   (umask 077; grep -E '^CF_DNS_API_(TOKEN|EMAIL)=' "$cffile" >"$stage/cloudflare.env") || true
   [ -s "$stage/cloudflare.env" ] || rm -f "$stage/cloudflare.env"
 fi
-# shellcheck disable=SC2086 # a list of package names
-printf '%s\n' ${EXTRA_PACKAGES:-} >>"$stage/packages"
-sort -u -o "$stage/packages" "$stage/packages"
-printf 'repository: %s\n' "$(git -C "$ROOT" describe --always --dirty)" >>"$stage/versions"
 
 echo "deploy to $HOST:"
 sed 's/^/  /' "$stage/versions"

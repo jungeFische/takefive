@@ -21,8 +21,8 @@ sudo hostnamectl set-hostname newname
 sudo sed -i 's/\bplayer\b/newname/' /etc/hosts   # the 127.0.1.1 line
 ```
 
-Then run `scripts/deploy.sh admin@newname.local` from your computer and
-restart the player.
+Then restart the player (`sudo reboot`): every source takes the new name
+when it starts.
 
 ## Backing up the SD card
 
