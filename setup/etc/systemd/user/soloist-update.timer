@@ -1,11 +1,15 @@
-# Daily check for a new Soloist build; builds expire after 90 days.
+# Checks for a new Soloist build shortly after each start and daily; builds
+# expire after 90 days. The check after the start also fetches Soloist on a
+# new device (S12.4), and it replaces Persistent=: a device switched off at
+# night checks once when it comes on.
 [Unit]
-Description=Daily Soloist update check
+Description=Soloist update check after start and daily
 
 [Timer]
+OnStartupSec=2min
 OnCalendar=daily
-RandomizedDelaySec=1h
-Persistent=true
+# Applies to both: a new device has Soloist within about 12 minutes.
+RandomizedDelaySec=10min
 
 [Install]
 WantedBy=timers.target

@@ -8,10 +8,16 @@ After=pipewire.service wireplumber.service pipewire-pulse.service
 PartOf=pipewire.service
 # 10 = build expired: fetch a new one, which also starts Soloist again.
 OnFailure=soloist-update.service
+# Skipped, not failed, while the program or the API key is missing, as on a
+# new device: without a key Soloist exits at once (1) and would restart every
+# few seconds. soloist-update fetches the program, tf-soloist-key stores the
+# key, and each starts Soloist.
+ConditionPathIsExecutable=/opt/soloist/soloist
+ConditionPathExists=%h/.local/share/soloist/credentials/api_key
 
 [Service]
-# The API key is stored in the data dir (soloist setup-api-key), not on the
-# command line. -i 100: start at full volume; the amplifier sets the level.
+# The API key is stored in the data dir (soloist setup-api-key, through
+# tf-soloist-key), not on the command line. -i 100: start at full volume; the amplifier sets the level.
 # The audio cache in memory (%t, the runtime directory) and at Soloist's
 # smallest size; by default it grows on the SD card without a limit (S10.1).
 ExecStart=/opt/soloist/soloist -n %H -w 127.0.0.1:9876 -i 100 -C %t/soloist -z 100

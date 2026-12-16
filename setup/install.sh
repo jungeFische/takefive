@@ -140,11 +140,14 @@ done < <(find "$HERE/etc" -type f -print0)
 while IFS= read -r -d '' f; do
   put "$f" "/usr/local/lib/takefive/${f#"$HERE/lib/"}" 755
 done < <(find "$HERE/lib" -type f -print0)
-# tf-check: checks that the audio chain is bit-perfect (sudo tf-check).
-if [ "$(readlink /usr/local/bin/tf-check)" != /usr/local/lib/takefive/tf-check ]; then
-  ln -sfn /usr/local/lib/takefive/tf-check /usr/local/bin/tf-check
-  changed "/usr/local/bin/tf-check"
-fi
+# Commands for the admin: tf-check checks that the audio chain is
+# bit-perfect, tf-soloist-key stores the Soloist API key (both with sudo).
+for cmd in tf-check tf-soloist-key; do
+  if [ "$(readlink "/usr/local/bin/$cmd")" != "/usr/local/lib/takefive/$cmd" ]; then
+    ln -sfn "/usr/local/lib/takefive/$cmd" "/usr/local/bin/$cmd"
+    changed "/usr/local/bin/$cmd"
+  fi
+done
 
 # Replaced by systemd/journald.conf.d/60-takefive.conf.
 if [ -e /etc/systemd/journald.conf.d/takefive-test.conf ]; then
@@ -368,26 +371,22 @@ for old in "$home/.cache/soloist" /var/lib/kiosk/.cache /var/lib/kiosk/.local/sh
   fi
 done
 # Soloist's API key, if the bundle brings one (deploy.sh) and none is stored
-# yet. It goes to "soloist setup-api-key" on stdin: never shown, never on a
-# command line. A stored key stays; to replace it, see docs/guide/sources.md.
-# A running Soloist locks its data directory, so it stops for this and starts
-# again if it is enabled; on a first setup it does not run yet.
-if [ -s "$BUNDLE/soloist-api-key" ] && [ -x /opt/soloist/soloist ] \
+# yet: tf-soloist-key reads it on stdin, never shown, never on a command
+# line. A stored key stays; to replace it: sudo tf-soloist-key.
+if [ "$ONLINE" = 1 ] && [ -s "$BUNDLE/soloist-api-key" ] && [ -x /opt/soloist/soloist ] \
   && [ ! -f "$home/.local/share/soloist/credentials/api_key" ]; then
-  T systemctl --user stop soloist.service 2>/dev/null || true
-  if T sh -c 'umask 077; /opt/soloist/soloist setup-api-key' >/dev/null <"$BUNDLE/soloist-api-key"; then
+  if /usr/local/lib/takefive/tf-soloist-key >/dev/null <"$BUNDLE/soloist-api-key"; then
     changed "Soloist API key stored"
   else
     echo "install.sh: storing the Soloist API key failed" >&2
   fi
-  if T systemctl --user -q is-enabled soloist.service 2>/dev/null; then
-    T systemctl --user start soloist.service
-  fi
 fi
 
+# soloist.service also without Soloist: it waits for its program and key
+# (the unit's conditions), the image ships neither.
 declare -A program=(
   [pibuz.service]=/usr/local/bin/pibuz
-  [soloist.service]=/opt/soloist/soloist
+  [soloist.service]=/usr/local/lib/takefive/soloist-update
   [soloist-update.timer]=/usr/local/lib/takefive/soloist-update
   [shairport-sync.service]=/usr/local/bin/shairport-sync
   [takefive.service]=/usr/local/bin/takefive

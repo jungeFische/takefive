@@ -10,7 +10,7 @@
 # (ELF, size) and swapped atomically. Soloist is then restarted, but only
 # while Spotify does not play on the device (the core's /api/state); a
 # running process keeps its old binary until then. If Soloist is not running
-# at all (for example after exit 10), it is started.
+# at all (for example after exit 10), it is started, once it has its API key.
 #
 # Runs as the user "takefive", from soloist-update.timer (daily) and as
 # OnFailure= of soloist.service.
@@ -60,7 +60,12 @@ fi
 if ! systemctl --user is-active -q soloist; then
   systemctl --user reset-failed soloist 2>/dev/null || true
   systemctl --user restart soloist
-  echo "started Soloist"
+  # Without an API key the unit is skipped (its conditions).
+  if systemctl --user is-active -q soloist; then
+    echo "started Soloist"
+  else
+    echo "Soloist waits for its API key (sudo tf-soloist-key)"
+  fi
 elif [ "$installed" = 1 ]; then
   while curl -fsS --max-time 5 "$STATE_URL" 2>/dev/null | grep -q '"playing":\[[^]]*"soloist"'; do
     sleep 30

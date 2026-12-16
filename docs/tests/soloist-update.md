@@ -18,7 +18,9 @@ Krypto-Crates (Ziel 2).
     Bis dahin läuft der alte Prozess weiter. Läuft Soloist gar nicht, startet
     das Skript es.
 - `soloist-update.timer`: täglich, zufällig bis zu 1 h verzögert, holt
-  verpasste Läufe nach (`Persistent=true`).
+  verpasste Läufe nach (`Persistent=true`). Seit S12.4 (16.12.2026)
+  stattdessen 2 min nach jedem Start und täglich, zufällig bis zu 10 min
+  verzögert; siehe [Abbild](abbild.md#soloist-beim-ersten-start-s124).
 - `soloist.service`: `OnFailure=soloist-update.service`. Ein abgelaufener
   Build endet mit Exit 10, `RestartPreventExitStatus=10` verhindert den
   sinnlosen Neustart, und das Update übernimmt.

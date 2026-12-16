@@ -27,24 +27,19 @@ needs your own API key:
    run:
 
    ```sh
-   T="sudo -u takefive XDG_RUNTIME_DIR=/run/user/$(id -u takefive)"
-   read -rs KEY    # paste the key, press Enter; nothing is shown
-   $T systemctl --user stop soloist    # a running Soloist locks its data
-   printf '%s\n' "$KEY" | $T sh -c 'umask 077; /opt/soloist/soloist setup-api-key'
-   unset KEY
-   $T systemctl --user start soloist
+   sudo tf-soloist-key
    ```
 
-   The key never appears on the command line or in the shell history.
-   `deploy.sh` stores a key only if the player has none yet. To replace
-   one, first remove the stored one with
-   `sudo rm /home/takefive/.local/share/soloist/credentials/api_key`, then
-   use these commands.
+   Paste the key when asked; it is not shown and stays out of the shell
+   history. The same command replaces a stored key. `deploy.sh` stores a key
+   only if the player has none yet.
 
 Then choose the player in the Spotify app under "Devices". Soloist is not
-part of takefive: the player downloads it from Spotify and checks daily for
-a new version, because each build expires after 90 days. A new version is
-installed when Spotify is not playing.
+part of takefive: the player downloads it from Spotify
+([Downloads and updates](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates))
+a few minutes after it starts, and checks daily for a new version, because
+each build expires after 90 days. A new version is installed when Spotify is
+not playing. Until the key is stored, Soloist does not start.
 
 ## AirPlay
 

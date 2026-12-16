@@ -82,3 +82,22 @@ Test-Branch, der danach wieder gelöscht wurde.
 
 Die Prüfsummen und die Attestation von außen nachzuprüfen (Herunterladen,
 `sha256sum -c`, `gh attestation verify`) steht noch aus.
+
+## Soloist beim ersten Start (S12.4)
+
+Am 16.12.2026 in der Test-VM nachgestellt: Programm und API-Schlüssel von
+Soloist entfernt (gesichert und danach gelöscht), dann ein Neustart. Die
+gespeicherte Spotify-Connect-Sitzung blieb liegen.
+
+| Schritt | Ergebnis |
+| --- | --- |
+| Start ohne Programm und Schlüssel | `soloist.service` eingeschaltet, aber übersprungen (`ConditionPathExists=…/credentials/api_key was not met`), nicht fehlgeschlagen. Ohne die Bedingung endet Soloist ohne Schlüssel sofort mit Exit 1 („API key setup is incomplete“) und liefe alle 5 s neu an |
+| Timer | `OnStartupSec=2min` mit bis zu 10 min Zufall: Soloist nach 10 min geladen, startet ohne Schlüssel weiterhin nicht |
+| `sudo tf-soloist-key` | Schlüssel vom Mac über die Standardeingabe, nirgends angezeigt: gespeichert, Soloist gestartet, Sitzung wiederhergestellt |
+| `setup-api-key` | überschreibt einen gespeicherten Schlüssel ohne Rückfrage; das Entfernen vorher ist nicht nötig |
+| Abbild | neu gebaut: `soloist.service` und `soloist-update.timer` eingeschaltet, `/opt/soloist` leer und `takefive` gehörend, zweiter Lauf `no change`, 929 MB |
+| Spotify-App | `takefive-dev` unter „Devices“, spielt; der Ton läuft in der VM ins `snd-aloop` (Kern: aktive Quelle `soloist`, 44,1 kHz, Loopback `RUNNING`), hörbar ist dort nichts |
+
+Danach auf t1000, ohne laufende Wiedergabe: 6 Änderungen (Units, Skripte,
+`tf-soloist-key`), Soloist neu gestartet, der zweite Lauf meldet
+`no change`. Alle Dienste laufen.

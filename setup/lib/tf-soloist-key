@@ -1,0 +1,38 @@
+#!/bin/bash
+# Stores the Soloist API key (S12.4): each user needs their own, from the
+# Spotify for Developers dashboard. The key comes on stdin, or is asked for
+# without echo when there is a terminal; it never appears on a command line.
+# A stored key is replaced. Soloist stops for this (it locks its data
+# directory) and starts again; on a new device it starts for the first time.
+# If Soloist is not there yet, it is fetched first.
+#
+#   sudo tf-soloist-key
+#   tf-soloist-key <key-file     (install.sh, with the key from deploy.sh)
+set -euo pipefail
+
+[ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
+uid=$(id -u takefive)
+home=$(getent passwd takefive | cut -d: -f6)
+T() { runuser -u takefive -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+
+if [ -t 0 ]; then
+  read -rsp "Soloist API key (not shown): " key
+  echo
+else
+  IFS= read -r key || true
+fi
+[ -n "$key" ] || { echo "no key given" >&2; exit 1; }
+
+if [ ! -x /opt/soloist/soloist ]; then
+  echo "fetching Soloist first"
+  T /usr/local/lib/takefive/soloist-update >/dev/null
+fi
+T systemctl --user stop soloist.service
+# printf is built in: the key stays off every command line. Soloist says
+# "API key saved." itself.
+printf '%s\n' "$key" | T sh -c 'umask 077; exec /opt/soloist/soloist setup-api-key'
+if T systemctl --user -q is-enabled soloist.service; then
+  T systemctl --user start soloist.service
+  echo "Soloist started"
+fi
