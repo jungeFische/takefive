@@ -41,6 +41,13 @@ reboot_needed=0
 # Services to restart at the end: user units of takefive, system units.
 declare -A restart_user=() restart_system=()
 
+# --- Not on a read-only root (tf-readonly) ----------------------------------
+# Every change would be gone at the next start.
+if [ "$ONLINE" = 1 ] && grep -q 'overlayroot=' /proc/cmdline; then
+  echo "root is read-only: sudo tf-readonly off, reboot, then run this again" >&2
+  exit 1
+fi
+
 # --- Safety first: never lock the admin out --------------------------------
 # sshd will accept keys only. The user who called sudo must have one. In the
 # image there is no admin yet: the Imager sets one up, with the key the guide
@@ -63,8 +70,10 @@ packages=(
 )
 # The kiosk browser on every Pi; it starts only with a display (kiosk.service).
 # libgles2 is only a recommendation of cog, but its renderer crashes without
-# it (S8.1).
-[ "$PI" = 1 ] && packages+=(cog libgles2)
+# it (S8.1). overlayroot for a read-only root (tf-readonly, S10.2); it needs
+# busybox's mount in the initramfs, klibc's lacks --move and the start ends
+# in a kernel panic (tested in the VM).
+[ "$PI" = 1 ] && packages+=(cog libgles2 overlayroot busybox)
 [ -f "$BUNDLE/packages" ] && mapfile -t -O "${#packages[@]}" packages < <(grep -v '^$' "$BUNDLE/packages")
 missing=()
 for p in "${packages[@]}"; do
@@ -140,9 +149,10 @@ done < <(find "$HERE/etc" -type f -print0)
 while IFS= read -r -d '' f; do
   put "$f" "/usr/local/lib/takefive/${f#"$HERE/lib/"}" 755
 done < <(find "$HERE/lib" -type f -print0)
-# Commands for the admin: tf-check checks that the audio chain is
-# bit-perfect, tf-soloist-key stores the Soloist API key (both with sudo).
-for cmd in tf-check tf-soloist-key; do
+# Commands for the admin, all with sudo: tf-check checks that the audio chain
+# is bit-perfect, tf-soloist-key stores the Soloist API key, tf-readonly
+# switches root to read-only and back.
+for cmd in tf-check tf-soloist-key tf-readonly; do
   if [ "$(readlink "/usr/local/bin/$cmd")" != "/usr/local/lib/takefive/$cmd" ]; then
     ln -sfn "/usr/local/lib/takefive/$cmd" "/usr/local/bin/$cmd"
     changed "/usr/local/bin/$cmd"
@@ -283,6 +293,47 @@ else
   # Without a user manager systemctl --user works on the unit files only.
   T() { runuser -u takefive -- env HOME="$home" SYSTEMD_OFFLINE=1 "$@"; }
 fi
+
+# --- Data partition (S10.2) --------------------------------------------------
+# Only with a partition labelled takefive-data, as the image has it behind
+# root: what must last while root is read-only (tf-readonly) goes there, each
+# directory bound to its usual place. Without it (t1000's first card, the
+# test VM) nothing changes. In the image's chroot make-image.sh has mounted
+# it; the bind mounts are made at once, so that what follows writes there.
+# name, place, owner, mode
+data_dirs=(
+  "soloist $home/.local/share/soloist takefive 700"
+  "opt-soloist /opt/soloist takefive 755"
+  "pibuz $home/.local/share/pibuz takefive 755"
+  "timesync /var/lib/systemd/timesync systemd-timesync 755"
+  "journal /var/log/journal root:systemd-journal 2755"
+)
+if blkid -L takefive-data >/dev/null 2>&1; then
+  line="LABEL=takefive-data /data ext4 defaults,noatime 0 2"
+  if ! grep -qxF "$line" /etc/fstab; then
+    echo "$line" >>/etc/fstab
+    changed "/etc/fstab: /data (takefive-data)"
+  fi
+  mkdir -p /data
+  mountpoint -q /data || mount /data
+  for d in "${data_dirs[@]}"; do
+    read -r name place owner mode <<<"$d"
+    line="/data/$name $place none bind 0 0"
+    grep -qxF "$line" /etc/fstab && continue
+    # What is there already moves along, then the place is the mount point.
+    # Places in takefive's home with parents of takefive's own.
+    case "$place" in "$home"/*) runuser -u takefive -- mkdir -p "$place" ;; esac
+    install -d -o "${owner%%:*}" -g "${owner#*:}" -m "$mode" "/data/$name" "$place"
+    cp -a "$place/." "/data/$name/"
+    find "$place" -mindepth 1 -delete
+    echo "$line" >>/etc/fstab
+    mount --bind "/data/$name" "$place"
+    changed "$place on the data partition"
+    # Running services keep their old files open until they restart.
+    reboot_needed=1
+  done
+fi
+
 # Units of earlier versions in takefive's home would hide those in /etc.
 for old in pibuz.service pibuz.service.d soloist.service; do
   # A link to /dev/null is a mask (off on purpose), not an old unit.

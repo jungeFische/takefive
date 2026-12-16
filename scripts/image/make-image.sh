@@ -1,6 +1,7 @@
 #!/bin/bash
 # Makes the takefive image from the Raspberry Pi OS image (S12.1): loads the
-# base (base.env) and checks it, makes the root partition larger, and runs
+# base (base.env) and checks it, makes the root partition larger, adds the
+# data partition (S10.2), and runs
 # setup/install.sh from a bundle (scripts/bundle.sh) in a chroot, twice: the
 # second run must report no change. What install.sh leaves to the device's
 # start (display, DAC, Wi-Fi, name, Soloist) stays open.
@@ -14,7 +15,8 @@
 # Runs as root on Linux arm64 (the test VM, GitHub's ubuntu-24.04-arm), so
 # that the chroot runs without emulation. Needs curl, xz, sfdisk, e2fsprogs.
 # CACHE (default /var/cache/takefive-image) keeps the downloaded base;
-# ROOT_GROW_MB (default 1024) is what the root partition gains.
+# ROOT_GROW_MB (default 2048) is what the root partition gains, DATA_MB
+# (default 512) the size of the data partition.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -28,7 +30,8 @@ NAME="${3:?$usage}"
 # shellcheck source=base.env
 . "$HERE/base.env"
 CACHE="${CACHE:-/var/cache/takefive-image}"
-GROW="${ROOT_GROW_MB:-1024}"
+GROW="${ROOT_GROW_MB:-2048}"
+DATA="${DATA_MB:-512}"
 
 # --- The base, checked -----------------------------------------------------
 base="$CACHE/$(basename "$BASE_URL")"
@@ -43,25 +46,35 @@ fi
 echo "unpacking to $OUT"
 xz -dc "$base" >"$OUT"
 
-# --- Root larger: the partition, then the file system ----------------------
+# --- Partitions: root larger, the data partition behind it -----------------
+# Root keeps this size: the device must not grow it to the end of the card
+# at its first start (" resize" in cmdline.txt, below), or there would be no
+# room behind it. The data partition holds what must last while root is
+# read-only (S10.2); install.sh mounts it as /data.
 truncate -s +"$GROW"M "$OUT"
 echo ', +' | sfdisk -q --no-reread -N 2 "$OUT"
+truncate -s +"$DATA"M "$OUT"
+# Right behind root: --append alone takes the first gap, the one before boot.
+read -r start size < <(sfdisk -d "$OUT" | sed -n 's/^.*2 : start= *\([0-9]*\), size= *\([0-9]*\).*/\1 \2/p')
+echo "start=$((start + size)), type=83" | sfdisk -q --no-reread --append "$OUT"
 loop=$(losetup -P --show -f "$OUT")
 mnt=$(mktemp -d)
 cleanup() {
-  for m in run dev/pts dev sys proc boot/firmware ""; do
-    if mountpoint -q "$mnt/$m"; then umount "$mnt/$m"; fi
-  done
+  if mountpoint -q "$mnt"; then umount -R "$mnt"; fi
   losetup -d "$loop"
   rmdir "$mnt"
 }
 trap cleanup EXIT
 e2fsck -fy "${loop}p2" >/dev/null || [ $? -le 1 ]
 resize2fs "${loop}p2" >/dev/null 2>&1
+mkfs.ext4 -q -L takefive-data "${loop}p3"
 
 # --- chroot: the image's own system, nothing of the host's /run -----------
 mount "${loop}p2" "$mnt"
 mount "${loop}p1" "$mnt/boot/firmware"
+mkdir -p "$mnt/data"
+mount "${loop}p3" "$mnt/data"
+sed -i 's/ resize\b//' "$mnt/boot/firmware/cmdline.txt"
 mount -t proc proc "$mnt/proc"
 mount -t sysfs sys "$mnt/sys"
 mount --bind /dev "$mnt/dev"
@@ -113,9 +126,12 @@ chroot "$mnt" dpkg-query -W -f '${Package} ${Version}\n' >"$DIR/$NAME.packages"
   echo "base: $(basename "$BASE_URL") (sha256 ${BASE_SHA256:0:12})"
 } >"$DIR/$NAME.versions"
 df -h "$mnt" | tail -1 | awk '{print "root: " $3 " used, " $4 " free"}'
+df -h "$mnt/data" | tail -1 | awk '{print "data: " $2 ", " $3 " used"}'
+grep -q ' resize' "$mnt/boot/firmware/cmdline.txt" && { echo "cmdline.txt still resizes root" >&2; exit 1; }
 
 # --- Pack: free blocks as holes, so that they pack to nothing ---------------
 fstrim "$mnt"
+fstrim "$mnt/data"
 cleanup
 trap - EXIT
 echo "packing $NAME.img.xz"

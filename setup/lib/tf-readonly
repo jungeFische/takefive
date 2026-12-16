@@ -1,0 +1,49 @@
+#!/bin/bash
+# Root read-only, or writable again (S10.2). Read-only, overlayroot keeps
+# every change to root in memory, gone at the next start: pulling the plug
+# cannot damage root. The data partition (/data, from the image) stays
+# writable; it holds what must last (Soloist, pibuz, the clock, the journal).
+# Raspberry Pi only. Takes effect at the next start.
+#
+#   sudo tf-readonly on|off|status
+#
+# Not raspi-config's overlay setting: it writes overlayroot=tmpfs, which also
+# makes /data read-only (overlayroot's recurse=1); here recurse=0.
+set -euo pipefail
+
+CMDLINE=/boot/firmware/cmdline.txt
+OPT="overlayroot=tmpfs:recurse=0"
+[ -f "$CMDLINE" ] || { echo "Raspberry Pi only ($CMDLINE missing)" >&2; exit 1; }
+now=writable
+grep -q 'overlayroot=' /proc/cmdline && now=read-only
+next=writable
+grep -q "$OPT" "$CMDLINE" && next=read-only
+
+case "${1:-status}" in
+  status)
+    echo "root now: $now; after the next start: $next"
+    ;;
+  on | off)
+    [ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
+    if [ "$1" = on ]; then
+      mountpoint -q /data \
+        || { echo "no data partition (/data): Soloist, pibuz and the journal would lose everything at each start" >&2; exit 1; }
+      # busybox: overlayroot needs its mount in the initramfs (klibc's has no
+      # --move, and the start would end in a kernel panic).
+      for p in overlayroot busybox; do
+        dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" \
+          || { echo "$p is not installed (install.sh does it)" >&2; exit 1; }
+      done
+    fi
+    # Any earlier overlayroot setting goes; then ours, at the front.
+    sed -i -E 's/(^| )overlayroot=[^ ]*//g; s/^ +//' "$CMDLINE"
+    [ "$1" = on ] && sed -i "1s/^/$OPT /" "$CMDLINE"
+    want=writable
+    [ "$1" = on ] && want=read-only
+    echo "root now: $now; after the next start: $want (sudo reboot)"
+    ;;
+  *)
+    echo "usage: tf-readonly on|off|status" >&2
+    exit 1
+    ;;
+esac

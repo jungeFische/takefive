@@ -115,7 +115,7 @@ Vier Antworten:
 | `/opt/soloist` | Soloist-Update, etwa alle 90 Tage, von selbst | Datenpartition (S10.3) |
 | `/var/lib/systemd/timesync/clock` | timesyncd, nach jedem Abgleich | Datenpartition: Darauf beruht die Uhrzeit beim Start ohne Netz (Entscheidung vom 4.12.2026) |
 | Journal `/var/log/journal` (167 MB) | jeder Dienst; bei Wiedergabe jetzt wenig | offen, siehe unten |
-| `~takefive/.local/share/pibuz/settings.toml` (mit der Geräte-ID für Qobuz Connect) | `install.sh` über `pibuz settings set` | Wartung |
+| `~takefive/.local/share/pibuz/settings.toml` (mit der Geräte-ID für Qobuz Connect) | `install.sh` über `pibuz settings set`, seit S12.2 auch jeder Start (Gerätename), die Geräte-ID beim ersten Verbinden | Datenpartition (S10.2): Mit Overlay entstünde sonst bei jedem Start eine neue Geräte-ID |
 | `/etc`, `/usr/local`, `~takefive/.config` | `install.sh` | Wartung |
 | `/var/lib/apt`, `/var/lib/dpkg`, `/var/cache/apt`, `/var/backups`, `/var/log/apt`, `/var/log/dpkg.log` | `apt` | Wartung |
 | NetworkManager (`/var/lib/NetworkManager`: Zustand, Lease, gesehene Funknetze) | bei jeder Verbindung | flüchtig; die WLAN-Zugangsdaten unter `/etc` gehören zur Wartung |
