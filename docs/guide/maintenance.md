@@ -3,13 +3,36 @@
 ## Updates
 
 - **System packages:** `ssh admin@player.local 'sudo apt update && sudo apt full-upgrade'`.
-  Before a larger upgrade, take a copy of the SD card (below).
+  With a read-only system, switch it off first (below).
 - **takefive and the programs it builds:** in your copy of the repository,
   `git pull`, `scripts/build.sh`, then `scripts/deploy.sh admin@player.local`.
   The setup replaces only what changed and restarts only the affected
   services. `/usr/local/lib/takefive/versions` on the player lists what is
   installed.
-- **Soloist** updates itself, see [Sources](sources.md#spotify).
+- **Soloist** updates itself, see [Sources](sources.md#spotify), also on a
+  read-only system.
+
+## Read-only system
+
+A player written from the takefive image can run its system read-only:
+every change to it then lives in memory and is gone at the next start, so
+pulling the plug cannot damage it. What must last is on a small data
+partition (`/data`) that stays writable: the Spotify and Qobuz state, the
+clock for starts without network, and the system log.
+
+```sh
+sudo tf-readonly on       # read-only from the next start
+sudo tf-readonly off      # writable again from the next start
+sudo tf-readonly status
+```
+
+Each takes effect after `sudo reboot`. While the system is read-only:
+
+- `scripts/deploy.sh` notices it and asks; it switches it off, restarts,
+  installs, switches it on and restarts again. Playback stops twice.
+- For `apt`, renaming the player or a change in
+  `/etc/takefive/takefive.toml`: `sudo tf-readonly off && sudo reboot`,
+  make the change, then `sudo tf-readonly on && sudo reboot`.
 
 ## Renaming the player
 

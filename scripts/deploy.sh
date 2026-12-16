@@ -18,6 +18,10 @@
 # EXTRA_PACKAGES adds packages on top of the programs' runtime packages
 # (used by scripts/test/provision.sh for the test tools).
 #
+# A read-only root (tf-readonly, S10.3) must be writable for the install:
+# after a question, this script switches it off, restarts the device,
+# installs, switches it on and restarts again. Playback stops twice.
+#
 # What is installed: /usr/local/lib/takefive/versions on the device.
 set -euo pipefail
 
@@ -32,6 +36,27 @@ KEY=()
 SSH=(ssh ${KEY[@]+"${KEY[@]}"} -o BatchMode=yes "$HOST")
 SSH_TTY=(ssh ${KEY[@]+"${KEY[@]}"} "$HOST")
 [ -t 0 ] && SSH_TTY=(ssh -t ${KEY[@]+"${KEY[@]}"} "$HOST")
+
+# Restarts the device and waits until it answers again.
+restart() {
+  "${SSH_TTY[@]}" 'sudo systemctl reboot' || true
+  sleep 15
+  for _ in $(seq 1 60); do
+    ssh ${KEY[@]+"${KEY[@]}"} -o BatchMode=yes -o ConnectTimeout=5 "$HOST" true 2>/dev/null && return
+    sleep 5
+  done
+  echo "$HOST does not answer after the restart" >&2
+  exit 1
+}
+readonly_root=0
+if "${SSH[@]}" "grep -q 'overlayroot=' /proc/cmdline"; then
+  readonly_root=1
+  [ -t 0 ] || { echo "$HOST: root is read-only; run this in a terminal to confirm two restarts" >&2; exit 1; }
+  read -rp "$HOST: root is read-only. Switch it off, restart, install, switch it on, restart? [y/N] " yes
+  [ "$yes" = y ] || exit 1
+  "${SSH_TTY[@]}" 'sudo tf-readonly off'
+  restart
+fi
 
 # The bundle: setup/, bin/, packages, versions (scripts/bundle.sh).
 stage=$(mktemp -d)
@@ -61,4 +86,13 @@ sed 's/^/  /' "$stage/versions"
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -C "$stage" -cf - . \
   | "${SSH[@]}" 'rm -rf /tmp/takefive-deploy && mkdir -m 700 /tmp/takefive-deploy && tar -C /tmp/takefive-deploy -xf -'
 # shellcheck disable=SC2016 # $rc is meant for the device's shell
-"${SSH_TTY[@]}" 'sudo /tmp/takefive-deploy/setup/install.sh; rc=$?; rm -rf /tmp/takefive-deploy; exit $rc'
+if ! "${SSH_TTY[@]}" 'sudo /tmp/takefive-deploy/setup/install.sh; rc=$?; rm -rf /tmp/takefive-deploy; exit $rc'; then
+  # A failed install leaves root writable, to look and fix.
+  [ "$readonly_root" = 1 ] && echo "$HOST: root stays writable; when fixed: sudo tf-readonly on && sudo reboot" >&2
+  exit 1
+fi
+if [ "$readonly_root" = 1 ]; then
+  "${SSH_TTY[@]}" 'sudo tf-readonly on'
+  restart
+  echo "$HOST: root is read-only again"
+fi

@@ -61,6 +61,35 @@ dabei neu erzeugt, `tf-readonly`), der zweite Lauf meldet `no change`.
 `cmdline.txt` unverändert, `tf-readonly status`: beschreibbar. Alle Dienste
 laufen, nichts fehlgeschlagen.
 
+## Updates bei Schreibschutz (S10.3)
+
+- **Soloist-Update:** schreibt nur nach `/opt/soloist` (auf `/data`) und
+  `/tmp` (Arbeitsspeicher), braucht also kein beschreibbares Root.
+- **`deploy.sh`:** erkennt den Schutz (`overlayroot=` in `/proc/cmdline`)
+  vor dem Kopieren und fragt, ob es ihn abschalten soll. Dann:
+  `tf-readonly off`, Neustart, Bündel kopieren, `install.sh`,
+  `tf-readonly on`, Neustart; dazwischen wartet es, bis das Gerät wieder
+  antwortet. Erst nach dem ersten Neustart kopieren, weil `/tmp` im
+  Arbeitsspeicher liegt. Schlägt `install.sh` fehl, bleibt Root
+  beschreibbar, zum Nachsehen. Ohne Terminal bricht es mit einem Hinweis ab.
+- **`apt`, Umbenennen, Einstellungen:** von Hand, `tf-readonly off`,
+  Neustart, ändern, `tf-readonly on`, Neustart (Anleitung, „Maintenance“).
+- **Verworfen: `overlayroot-chroot`** (aus `overlayroot`), das das echte
+  Root unter dem Overlay beschreibbar macht und einen Neustart sparen
+  würde. Es reicht `/run` des laufenden Systems in den chroot durch (dann
+  hielte `install.sh` ihn für ein laufendes System und schaltete Dienste),
+  `/dev` fehlt, `/data` ist darin nicht eingehängt (pibuz' Einstellungen
+  landeten auf dem verdeckten Root), und Änderungen an der unteren Schicht
+  eines eingehängten Overlays nennt der Kernel „undefiniert“.
+
+In der Test-VM am 16.12.2026, Overlay über GRUB:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `soloist-update --force` als `takefive` | neues Programm auf `/data/opt-soloist`, Soloist neu gestartet und aktiv |
+| `deploy.sh` ohne Terminal | bricht vor dem Kopieren ab: „root is read-only; run this in a terminal to confirm two restarts“ |
+| Ablauf mit `tf-readonly` | nicht in der VM: `tf-readonly` schreibt `cmdline.txt` des Pi, und Root ist in der VM als Overlay nur lesend (GRUB setzt `ro`). Auf dem Pi in S10.4 |
+
 Offen für den Pi (S10.4): Root als Overlay beschreibbar und nach dem Start
-leer, Stecker ziehen während der Wiedergabe und während eines
-Soloist-Updates.
+leer, `deploy.sh` mit beiden Neustarts, Stecker ziehen während der
+Wiedergabe und während eines Soloist-Updates.
