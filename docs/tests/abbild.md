@@ -69,3 +69,16 @@ packt mit `xz -6` auf 4 Kernen. Dauer 4 min 18 s.
 
 Das Quellarchiv (`scripts/image/sources.sh`) auf dem Mac: takefive, pibuz,
 shairport-sync und nqptp in den festgelegten Versionen, 2 MB.
+
+## Probelauf auf GitHub (S12.3)
+
+Workflow `image` auf `ubuntu-24.04-arm`, ausgelöst durch einen Tag auf einem
+Test-Branch, der danach wieder gelöscht wurde.
+
+| Lauf | Ergebnis |
+| --- | --- |
+| `v0.0.0-test.1` | Fehler in `make-image.sh` nach gut einer Minute: `sudo` auf dem Runner behält `HOME=/home/runner`, und `systemctl --user` suchte die Units von `takefive` dort. Behoben: der chroot startet mit leerer Umgebung, `install.sh` setzt `HOME` für `takefive` selbst. In der VM mit durchgereichtem `HOME` nachgestellt und geprüft |
+| `v0.0.0-test.2` | grün in 10 min 25 s: Programme 4 min, Abbild 6 min (mit `xz -t`), Attestation und Upload unter 20 s. Artefakt 918 MB mit Abbild, Paketliste, Versionen, Bündel, Quellarchiv und `SHA256SUMS` |
+
+Die Prüfsummen und die Attestation von außen nachzuprüfen (Herunterladen,
+`sha256sum -c`, `gh attestation verify`) steht noch aus.
