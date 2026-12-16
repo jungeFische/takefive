@@ -80,8 +80,10 @@ rm -rf "$mnt/tmp/takefive-image"
 cp -R "$BUNDLE" "$mnt/tmp/takefive-image"
 for run in 1 2; do
   echo "install.sh, run $run:"
-  # As root of the image: the admin who called sudo here does not exist there.
-  chroot "$mnt" env -u SUDO_USER /tmp/takefive-image/setup/install.sh | tee "$mnt/tmp/install-$run.log"
+  # As root of the image, with nothing of the caller's environment (HOME,
+  # SUDO_USER: the admin who called sudo here does not exist there).
+  chroot "$mnt" env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 \
+    /tmp/takefive-image/setup/install.sh | tee "$mnt/tmp/install-$run.log"
 done
 tail -1 "$mnt/tmp/install-2.log" | grep -qx "install.sh: no change" \
   || { echo "the second run of install.sh changed something" >&2; exit 1; }

@@ -269,15 +269,17 @@ if [ ! -e /var/lib/systemd/linger/takefive ]; then
   changed "linger for takefive"
 fi
 uid=$(id -u takefive)
+home=$(getent passwd takefive | cut -d: -f6)
+# As takefive, with its own HOME: runuser keeps the caller's, and sudo does
+# not always reset it (GitHub's runner keeps /home/runner).
 if [ "$ONLINE" = 1 ]; then
   for _ in $(seq 1 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
-  T() { runuser -u takefive -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+  T() { runuser -u takefive -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
 else
   # Without a user manager systemctl --user works on the unit files only.
-  T() { runuser -u takefive -- env SYSTEMD_OFFLINE=1 "$@"; }
+  T() { runuser -u takefive -- env HOME="$home" SYSTEMD_OFFLINE=1 "$@"; }
 fi
-home=$(getent passwd takefive | cut -d: -f6)
 # Units of earlier versions in takefive's home would hide those in /etc.
 for old in pibuz.service pibuz.service.d soloist.service; do
   # A link to /dev/null is a mask (off on purpose), not an old unit.
