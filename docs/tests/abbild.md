@@ -5,7 +5,7 @@
 Am 15.12.2026 in der arm64-VM (Debian Trixie, UTM, ohne Emulation) mit
 [`scripts/image/make-image.sh`](../../scripts/image/make-image.sh) und einem
 Bündel aus [`scripts/bundle.sh`](../../scripts/bundle.sh) (takefive bei
-`629f4a6` mit den Änderungen aus S12.2, pibuz 2.8.1, shairport-sync 5.6.3,
+`7364707` mit den Änderungen aus S12.2, pibuz 2.8.1, shairport-sync 5.6.3,
 nqptp 1.2.9).
 
 Basis: `2026-12-15-raspios-trixie-arm64-lite.img.xz`

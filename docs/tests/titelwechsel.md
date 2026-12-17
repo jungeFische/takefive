@@ -1,6 +1,6 @@
 # Titelwechsel mit neuer Rate (T2.3.3)
 
-In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `35a9ffe`.
+In der Test-VM ([vm.md](vm.md)) am 4.12.2026, Kern-Stand `fd99690`.
 
 ## Frage
 

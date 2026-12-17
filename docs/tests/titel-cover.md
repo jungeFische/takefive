@@ -1,6 +1,6 @@
 # Abnahme Titel und Cover (S7.2)
 
-Auf t1000 am 13.12.2026, Kern nach `deploy.sh` (Stand nach `f603730` mit der
+Auf t1000 am 13.12.2026, Kern nach `deploy.sh` (Stand nach `23d3a89` mit der
 Korrektur für Soloist). Spotify vorher in der VM.
 
 ## Urteil

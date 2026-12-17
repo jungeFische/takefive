@@ -2,7 +2,7 @@
 
 Test-Karte in t1000, Raspberry Pi OS Lite Trixie. Erst über Nacht vom 4. auf
 den 5.12.2026 mit dem Stand vor dem Deploy, dann acht Tage (5. bis
-13.12.2026) mit `install.sh` und `deploy.sh` auf Stand `f078608`.
+13.12.2026) mit `install.sh` und `deploy.sh` auf Stand `5dd05ba`.
 
 ## Urteil
 

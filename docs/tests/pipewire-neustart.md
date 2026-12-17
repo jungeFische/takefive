@@ -1,6 +1,6 @@
 # PipeWire-Neustart bei laufendem Kern (T8.4.4)
 
-Auf t1000 am 13.12.2026, Kern `df9d4af` (mit T8.4.2 und T8.4.3), pibuz
+Auf t1000 am 13.12.2026, Kern `88fd0cf` (mit T8.4.2 und T8.4.3), pibuz
 2.8.1, PipeWire 1.4.2. Geprüft wurde der Zustand des Kerns gegen den echten
 Graphen aus `pw-dump`: Streams mit Programm, `target.object`,
 `clock.force-rate` und aktive Links in den DAC.
@@ -79,7 +79,7 @@ wieder: Route auf den neuen Stream (Node 58, 48 kHz).
 
 ## Abnahme auf t1000 (T8.4.7)
 
-Am 13.12.2026 nach dem Verteilen von `1ad71f3`. Qobuz spielte („Teardrop“,
+Am 13.12.2026 nach dem Verteilen von `53f4de7`. Qobuz spielte („Teardrop“,
 85 von 330 s), dann um 21:21:46 `systemctl --user restart pipewire.service`.
 
 | | vorher | 8 s und 30 s danach |

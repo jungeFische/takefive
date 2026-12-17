@@ -4,7 +4,7 @@ Auf t1000 mit der Test-Karte, Raspberry Pi OS Lite Trixie. Erster Durchgang
 am 4.12.2026 zusammen mit dem Testblock S2.2, eingerichtet mit
 `scripts/test/provision.sh`. Am 5.12.2026 mit `install.sh` und `deploy.sh`
 auf den Stand des Grundsystems gebracht (T3.1.7), danach acht Tage im
-Alltag. Gegenprüfung am 13.12.2026, Stand `912557b`.
+Alltag. Gegenprüfung am 13.12.2026, Stand `98ade8d`.
 
 ## Urteil
 

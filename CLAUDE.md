@@ -79,5 +79,8 @@ der Doku stehen neutrale Beispiele (Benutzer `admin`, `example.org`).
     `docs-local/README.md` unter „Datenschutz“ eintragen (und, sobald es sie
     gibt, in der englischen Anleitung)
 - Rust, Edition 2024. Vor jedem Commit `cargo fmt` und `cargo clippy`.
+- Keine Zuschreibung an Claude in Commits und Pull Requests (kein
+  `Co-Authored-By`, kein Hinweis „Generated with“). Claude ist ein Werkzeug,
+  Contributor sind nur Menschen (Entscheidung vom 18.12.2026, T9.5.7).
 - Ändert sich eine Entscheidung oder kommt ein Ergebnis aus den Risiko-Tests
   dazu, `docs-local/README.md` nachziehen.
