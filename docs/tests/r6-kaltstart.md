@@ -26,3 +26,23 @@ Der Regler kommt bei jedem Anmelden des DAC aus dem gespeicherten Zustand
 
 - Start ohne Netz. Die Uhrzeit braucht dann länger; das Update von Soloist
   wiederholt sich von selbst (S5.2).
+
+## Soloist ohne Netz (T6.1.9)
+
+Nachtrag vom 24.12.2026: Auf t1000 startete Soloist bei jedem Hochfahren vor
+dem WLAN, meldete „login failed: make sure the API key is valid“ und
+versuchte es nicht erneut. Spotify fehlte, bis ein Update Soloist neu
+startete, einmal erst nach 62 Stunden. In der VM ohne Standardroute
+nachgestellt, mit denselben Meldungen. Eine um 20 Stunden nachgehende Uhr
+stört die Anmeldung dagegen nicht.
+
+Behoben: `soloist.service` wartet vor dem Start auf die Standardroute, ohne
+Zeitgrenze (`ExecStartPre`).
+
+| Prüfung in der VM | vorher | nachher |
+| --- | --- | --- |
+| Start ohne Standardroute | „login failed“ | wartet (`activating`) |
+| Route kommt wieder | keine Anmeldung in 25 s | nach wenigen Sekunden angemeldet |
+| Neustart der VM | – | angemeldet nach 5 s |
+
+Offen: Kaltstart auf t1000 mit WLAN.
