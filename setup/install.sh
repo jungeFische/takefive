@@ -87,10 +87,9 @@ fi
 
 # --- Programs from the bundle (deploy.sh) ----------------------------------
 declare -A service_of=(
-  [nqptp]=system:nqptp.service
-  [shairport-sync]=user:shairport-sync.service
-  [pibuz]=user:pibuz.service
-  [takefive]=user:takefive.service
+  [shairport-sync]=shairport-sync.service
+  [pibuz]=pibuz.service
+  [takefive]=takefive.service
 )
 if [ -d "$BUNDLE/bin" ]; then
   for f in "$BUNDLE"/bin/*; do
@@ -101,10 +100,9 @@ if [ -d "$BUNDLE/bin" ]; then
     install -m 755 "$f" "$dest.new"
     mv -f "$dest.new" "$dest"
     changed "$dest"
-    case "${service_of[$name]:-}" in
-      system:*) restart_system[${service_of[$name]#system:}]=1 ;;
-      user:*) restart_user[${service_of[$name]#user:}]=1 ;;
-    esac
+    if [ -n "${service_of[$name]:-}" ]; then
+      restart_user[${service_of[$name]}]=1
+    fi
   done
 fi
 if [ -f "$BUNDLE/versions" ] && ! cmp -s "$BUNDLE/versions" /usr/local/lib/takefive/versions; then
@@ -371,9 +369,13 @@ done
 # is the host name, taken when the source starts: shairport-sync ("%H"),
 # Soloist ("-n %H") and pibuz (qconnect.device_name, pibuz.service). After
 # renaming the host: reboot.
-if [ -x /usr/local/bin/nqptp ] && ! systemctl is-enabled -q nqptp 2>/dev/null; then
-  systemctl enable -q "${now[@]}" nqptp
-  changed "nqptp enabled"
+
+# Earlier versions ran nqptp for AirPlay 2; classic AirPlay needs none.
+if [ -e /etc/systemd/system/nqptp.service ]; then
+  systemctl disable -q "${now[@]}" nqptp.service
+  rm -f /etc/systemd/system/nqptp.service /usr/local/bin/nqptp
+  [ "$ONLINE" = 1 ] && systemctl daemon-reload
+  changed "removed nqptp"
 fi
 
 if [ -x /usr/local/bin/pibuz ]; then

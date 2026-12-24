@@ -6,7 +6,7 @@ A lean, bit-perfect music streamer for the Raspberry Pi: Raspberry Pi OS
 Lite, PipeWire and a small core service in Rust.
 
 takefive turns a Raspberry Pi with a USB DAC into a network player for Qobuz
-Connect, Spotify Connect, AirPlay 2 and internet radio. One source plays at a
+Connect, Spotify Connect, AirPlay and internet radio. One source plays at a
 time, and its samples reach the DAC unchanged: no resampling, no software
 volume, no mixing. The DAC stays at 0 dB; the volume is set on the amplifier.
 
@@ -46,8 +46,8 @@ everyday use.
 
 - **Sources:** [pibuz](https://github.com/PhilipVinc/pibuz) (Qobuz Connect),
   Spotify's Soloist (Spotify Connect),
-  [shairport-sync](https://github.com/mikebrady/shairport-sync) with nqptp
-  (AirPlay 2) and mpv (internet radio). All of them play into PipeWire.
+  [shairport-sync](https://github.com/mikebrady/shairport-sync)
+  (AirPlay) and mpv (internet radio). All of them play into PipeWire.
 - **Core** (`src/`): new streams start in a silent sink. The core sees in
   PipeWire which source plays, moves only that stream to the DAC at the
   stream's own sample rate and pauses the others. It serves the web page.

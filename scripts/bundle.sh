@@ -21,8 +21,9 @@ mkdir "$DIR/bin"
 : >"$DIR/versions"
 # sha256sum on Linux, shasum on the Mac.
 sha() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12; }
-for dir in "$ROOT"/build/out/*/; do
-  name=$(basename "$dir")
+# By name: build/out may still hold programs takefive no longer uses.
+for name in pibuz shairport-sync takefive; do
+  dir="$ROOT/build/out/$name"
   [ -f "$dir/bin/$name" ] || continue
   cp "$dir/bin/$name" "$DIR/bin/"
   cat "$dir/runtime-packages.txt" >>"$DIR/packages"

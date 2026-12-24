@@ -8,9 +8,8 @@ FROM rust:1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      autoconf automake libtool pkg-config xxd git \
+      autoconf automake libtool pkg-config git \
       libpopt-dev libconfig-dev libavahi-client-dev libssl-dev \
-      libplist-dev libplist-utils libsodium-dev uuid-dev libgcrypt20-dev \
       libavutil-dev libavcodec-dev libavformat-dev libswresample-dev \
       libpipewire-0.3-dev libglib2.0-dev \
       libasound2-dev cmake clang \

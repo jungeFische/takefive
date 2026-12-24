@@ -40,7 +40,7 @@ scripts/build.sh
 ```
 
 This builds the takefive core and, from pinned sources, pibuz (Qobuz
-Connect), shairport-sync and nqptp (AirPlay 2). The results go to
+Connect) and shairport-sync (AirPlay). The results go to
 `build/out/`. The first run downloads the container image and sources and
 takes a while; later runs are faster. `scripts/build.sh takefive` builds
 only the core.

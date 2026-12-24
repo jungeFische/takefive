@@ -41,7 +41,7 @@ pub enum Source {
     Pibuz,
     /// Spotify Connect
     Soloist,
-    /// AirPlay 2
+    /// AirPlay
     Airplay,
     /// Webradio through mpv
     Webradio,

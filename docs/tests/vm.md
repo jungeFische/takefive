@@ -18,7 +18,7 @@ fehlenden zweiten Pi 4.
 
 ```sh
 scripts/vm/create.sh                         # VM in UTM anlegen und starten
-scripts/build.sh                             # pibuz, shairport-sync, nqptp bauen
+scripts/build.sh                             # pibuz, shairport-sync, takefive bauen
 scripts/test/provision.sh                    # takefive-dev.local einrichten
 ```
 

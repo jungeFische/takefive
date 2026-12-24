@@ -73,7 +73,7 @@ der Doku stehen neutrale Beispiele (Benutzer `admin`, `example.org`).
 
 - **Datensparsamkeit ist dem Nutzer wichtig:**
   - keine Telemetrie, kein Konto, keine Daten an externe Dienste ohne Rückfrage
-  - fremde Programme (pibuz, shairport-sync, nqptp) aus dem Quellcode bauen,
+  - fremde Programme (pibuz, shairport-sync) aus dem Quellcode bauen,
     Versionen festhalten, Installationsskripte vorher lesen
   - jede Verbindung nach außen, die eine Komponente aufbaut, in
     `docs-local/README.md` unter „Datenschutz“ eintragen (und, sobald es sie

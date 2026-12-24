@@ -2,7 +2,7 @@
 # Build takefive and the programs it needs from source, for arm64 (Debian
 # trixie).
 #
-#   scripts/build.sh [takefive|pibuz|shairport-sync|nqptp|all]   (default: all)
+#   scripts/build.sh [takefive|pibuz|shairport-sync|all]   (default: all)
 #
 # takefive is built from this repository. The other sources are cloned to
 # ~/.cache/takefive/src at the versions pinned in build/versions.env. The build runs in the container from build/Dockerfile.
@@ -10,8 +10,10 @@
 #   bin/                  the program
 #   VERSION               what the program reports about itself
 #   runtime-packages.txt  Debian packages providing the shared libraries it needs
-# shairport-sync and nqptp are not installed with `make install`, because that
-# creates users and system services; the setup script installs them instead.
+# shairport-sync is not installed with `make install`, because that creates
+# a user and system services; the setup script installs it instead. It is built
+# for classic AirPlay (AirPlay 1), without --with-airplay-2: always lossless
+# ALAC 44.1 kHz/16 bit, and no nqptp, which AirPlay 2 needs next to it (T6.1.8).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,9 +29,9 @@ source "$ROOT/build/versions.env"
 export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
 
 case "$WHAT" in
-  takefive | pibuz | shairport-sync | nqptp) NAMES=("$WHAT") ;;
-  all) NAMES=(nqptp shairport-sync pibuz takefive) ;;
-  *) echo "usage: $0 [takefive|pibuz|shairport-sync|nqptp|all]" >&2; exit 1 ;;
+  takefive | pibuz | shairport-sync) NAMES=("$WHAT") ;;
+  all) NAMES=(shairport-sync pibuz takefive) ;;
+  *) echo "usage: $0 [takefive|pibuz|shairport-sync|all]" >&2; exit 1 ;;
 esac
 
 # Clone or update a source tree and check out the pinned ref.
@@ -60,7 +62,6 @@ for name in "${NAMES[@]}"; do
   case "$name" in
     pibuz) fetch pibuz "$PIBUZ_REPO" "$PIBUZ_REF" "$PIBUZ_COMMIT" ;;
     shairport-sync) fetch shairport-sync "$SHAIRPORT_SYNC_REPO" "$SHAIRPORT_SYNC_REF" "$SHAIRPORT_SYNC_COMMIT" ;;
-    nqptp) fetch nqptp "$NQPTP_REPO" "$NQPTP_REF" "$NQPTP_COMMIT" ;;
     takefive) echo "takefive: $(git -C "$ROOT" describe --always --dirty)" ;;
   esac
 done
@@ -82,19 +83,10 @@ for name in "${NAMES[@]}"; do
     "$IMAGE" bash -euo pipefail -c '
       jobs=$(nproc)
       case "$NAME" in
-        nqptp)
-          cp -a /src /work && cd /work
-          autoreconf -fi >/dev/null 2>&1
-          ./configure -q
-          make -s -j"$jobs"
-          install -m755 nqptp /out/bin/
-          sed "s|@prefix@|/usr/local|" nqptp.service.in >/out/nqptp.service
-          ./nqptp -V >/out/VERSION
-          ;;
         shairport-sync)
           cp -a /src /work && cd /work
           autoreconf -fi >/dev/null 2>&1
-          ./configure -q --sysconfdir=/etc --with-airplay-2 --with-pipewire \
+          ./configure -q --sysconfdir=/etc --with-ffmpeg --with-pipewire \
             --with-avahi --with-ssl=openssl --with-metadata \
             --with-dbus-interface --with-mpris-interface
           make -s -j"$jobs"

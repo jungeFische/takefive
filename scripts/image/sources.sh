@@ -1,8 +1,8 @@
 #!/bin/bash
 # The sources of the programs the image ships, built by scripts/build.sh:
-# takefive at the commit checked out here, pibuz, shairport-sync and nqptp at
-# the commits pinned in build/versions.env. One archive next to the image,
-# as the GPL asks for (nqptp is GPL-2.0). Soloist is not in the image.
+# takefive at the commit checked out here, pibuz and shairport-sync at the
+# commits pinned in build/versions.env. One archive next to the image.
+# Soloist is not in the image.
 #
 #   scripts/image/sources.sh OUT.tar.gz
 #
@@ -27,6 +27,5 @@ add() { # name git-dir commit label
 add takefive "$ROOT" HEAD "$(git -C "$ROOT" describe --tags --always)"
 add pibuz "$SRC/pibuz" "$PIBUZ_COMMIT" "${PIBUZ_COMMIT:0:12}"
 add shairport-sync "$SRC/shairport-sync" "$SHAIRPORT_SYNC_COMMIT" "$SHAIRPORT_SYNC_REF"
-add nqptp "$SRC/nqptp" "$NQPTP_COMMIT" "$NQPTP_REF"
 tar -C "$work" -czf "$OUT" "$top"
 echo "sources: $OUT"

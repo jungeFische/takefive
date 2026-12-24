@@ -43,8 +43,10 @@ not playing. Until the key is stored, Soloist does not start.
 
 ## AirPlay
 
-Choose the player as an AirPlay output on an iPhone, iPad or Mac. AirPlay 2
-is supported. The volume on the sender has no effect.
+Choose the player as an AirPlay output on an iPhone, iPad or Mac. The
+player speaks classic AirPlay (AirPlay 1), which always sends lossless
+44.1 kHz/16 bit; AirPlay 2 can switch to lossy AAC. The volume on the sender
+has no effect.
 
 ## Internet radio
 

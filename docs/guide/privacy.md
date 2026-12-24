@@ -16,5 +16,5 @@ connections the player makes:
 | System | package updates from Debian and Raspberry Pi, time via NTP, DNS via your router. NetworkManager's connectivity check is off. |
 
 Building on your computer downloads from crates.io, the Rust project,
-Docker Hub, Debian mirrors and GitHub (sources of pibuz, shairport-sync and
-nqptp).
+Docker Hub, Debian mirrors and GitHub (sources of pibuz and
+shairport-sync).

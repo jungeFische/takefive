@@ -4,6 +4,10 @@ S1.2, in der Test-VM ([vm.md](vm.md)) am 3.12.2026, vom iPhone. Anders als
 die Doku von shairport-sync befürchten lässt, lief es in der VM ohne
 Aussetzer.
 
+**Seit dem 24.12.2026 läuft takefive mit AirPlay 1**, ohne nqptp (T6.1.8),
+siehe [AirPlay 1](#airplay-1-t618) am Ende. Der Rest dieses Berichts
+beschreibt AirPlay 2.
+
 ## Urteil
 
 | Frage | Ergebnis |
@@ -86,3 +90,36 @@ T busctl --user get-property org.mpris.MediaPlayer2.ShairportSync \
 ## Offen
 
 - Vom Mac wurde nicht getestet.
+
+## AirPlay 1 (T6.1.8)
+
+Anlass: Auf t1000 startete shairport-sync bei jedem Hochfahren im
+Classic-Modus (AirPlay 1), weil es nqptp suchte, bevor dieses lief. nqptp
+wartete auf das Netz und kam etwa 3 s zu spät. AirPlay 2 gab es nur nach
+einem Neustart des Dienstes von Hand. Im Journal kam AirPlay im
+Classic-Modus immer mit 44,1 kHz an, im AirPlay-2-Betrieb auch mit 48 kHz
+(AAC, verlustbehaftet).
+
+**Entscheidung (24.12.2026):** AirPlay 1, fest eingebaut: shairport-sync mit
+`--with-ffmpeg` statt `--with-airplay-2`, nqptp entfällt. AirPlay 1
+überträgt immer ALAC 16 Bit/44,1 kHz. Dafür fehlt AirPlay-2-Multiroom, und
+laut Doku von shairport-sync lässt die Unterstützung für AirPlay 1 bei den
+Sendern allmählich nach.
+
+Geprüft in der VM am 24.12.2026 mit einem eigenen kleinen Sender (Rauschen
+als ALAC 16/44,1 über UDP, dazu ein DACP-Dienst wie auf dem iPhone):
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Start der VM | „Startup in Classic AirPlay“, Port 5000, kein nqptp, Ports 319/320 zu |
+| Kern | leitet AirPlay mit 44,1 kHz zum DAC-Ersatz |
+| Bit-genau? | **Ja**: 220 500 Frames (5 s) gleich der Quelle, kein Frame eingefügt oder ausgelassen (Sender und Empfänger haben hier dieselbe Uhr) |
+| Stopp (`POST /api/stop`) | Stream geparkt, der Sender bekommt `/ctrl-int/1/pause` |
+
+PipeWires eigener AirPlay-Sender (`module-raop-sink`) taugt nicht zum
+Testen: shairport-sync kann seine Pakete nicht dekodieren.
+
+Offen: Pause, Play und Stopp mit dem iPhone. shairport-sync schickt die
+Pause bei AirPlay 1 nur, wenn der Sender auf DACP-Abfragen antwortet. Tut er
+das nicht, bleibt der Stream geparkt und still, die App spielt aber weiter.
+Der Test in [stopp.md](stopp.md) lief im AirPlay-2-Betrieb.

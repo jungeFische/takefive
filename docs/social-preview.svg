@@ -18,6 +18,6 @@
     <text x="458" y="272" font-size="132" font-weight="700" letter-spacing="-2">takefive</text>
     <text x="462" y="342" font-size="38" fill="#9a9890">A lean, bit-perfect music streamer</text>
     <text x="462" y="390" font-size="38" fill="#9a9890">for the Raspberry Pi</text>
-    <text x="462" y="458" font-size="25" fill="#d9a441" letter-spacing="0.3">Qobuz Connect · Spotify Connect · AirPlay 2 · Internet radio</text>
+    <text x="462" y="458" font-size="25" fill="#d9a441" letter-spacing="0.3">Qobuz Connect · Spotify Connect · AirPlay · Internet radio</text>
   </g>
 </svg>
