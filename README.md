@@ -72,7 +72,8 @@ days. Browsers connect only to the player. Details: [Privacy](docs/guide/privacy
 
 - takefive is not affiliated with Qobuz, Spotify, Apple or Raspberry Pi.
   All trademarks belong to their owners.
-- pibuz is an unofficial Qobuz Connect client.
+- pibuz is an unofficial Qobuz Connect client. takefive hands out no builds
+  of it, neither as a download nor in an image.
 - Soloist is not part of this repository. The device downloads it from
   Spotify; using it needs your own API key and acceptance of the Spotify
   Developer Terms.

@@ -4,6 +4,10 @@
 # land in the run's artifact, with a build provenance attestation
 # (gh attestation verify FILE -R OWNER/takefive). Actions are pinned to
 # commit hashes; the token can only read, and sign the attestation.
+#
+# pibuz is neither built nor published here: takefive hands out no builds of
+# an unofficial Qobuz client (T12.3.7). make-image.sh refuses a bundle with
+# it, and a failed step uploads nothing.
 name: image
 
 on:
@@ -39,12 +43,14 @@ jobs:
           echo "$name"
 
       - name: Programs (scripts/build.sh)
-        run: scripts/build.sh all
+        run: |
+          scripts/build.sh shairport-sync
+          scripts/build.sh takefive
 
       - name: Bundle and sources
         run: |
           mkdir dist
-          scripts/bundle.sh dist/bundle
+          scripts/bundle.sh --public dist/bundle
           tar -C dist -czf "dist/$NAME-bundle.tar.gz" bundle
           scripts/image/sources.sh "dist/$NAME-sources.tar.gz"
 

@@ -83,6 +83,28 @@ Test-Branch, der danach wieder gelöscht wurde.
 Die Prüfsummen und die Attestation von außen nachzuprüfen (Herunterladen,
 `sha256sum -c`, `gh attestation verify`) steht noch aus.
 
+Seit dem 25.12.2026 baut der Workflow kein pibuz mehr (nächster Abschnitt);
+auf GitHub ist er seitdem nicht gelaufen.
+
+## Ohne pibuz (T12.3.7)
+
+takefive bietet keine fertigen Builds von pibuz an, weil es ein
+inoffizieller Client für Qobuz ist. Der Workflow baut es deshalb nicht,
+`bundle.sh --public` lässt es weg, und `make-image.sh` bricht ab, wenn es
+trotzdem auftaucht. Am 25.12.2026 in der Test-VM:
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Bündel mit pibuz (`bundle.sh` ohne `--public`) | sofort abgelehnt, Exit 1, kein Abbild |
+| pibuz an anderer Stelle im Bündel (`setup/lib/`) | nach dem Einrichten im Abbild gefunden, Exit 1, nichts gepackt |
+| Öffentliches Bündel | Abbild mit 940 MB, zweiter Lauf von `install.sh` meldet `no change` |
+| Gepacktes Abbild durchsucht | weder pibuz noch Soloist, nur die Unit `pibuz.service` und leere Datenordner |
+| Start im Container | PipeWire, WirePlumber, shairport-sync, mpv und der Kern laufen, kein Dienst fehlgeschlagen. `pibuz.service` ist nicht eingeschaltet, der Kern meldet einmal, dass er pibuz nicht erreicht |
+| Quellarchiv | nur takefive und shairport-sync |
+
+Noch nicht geprüft: pibuz mit `deploy.sh` auf einem Gerät aus diesem Abbild
+nachrüsten.
+
 ## Soloist beim ersten Start (S12.4)
 
 Am 16.12.2026 in der Test-VM nachgestellt: Programm und API-Schlüssel von

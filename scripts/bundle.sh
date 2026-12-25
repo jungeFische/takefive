@@ -4,13 +4,20 @@
 # runtime packages) and versions. deploy.sh adds the secrets and copies it to
 # a device; scripts/image/make-image.sh installs it into the image.
 #
-#   scripts/bundle.sh DIR [extra package...]
+#   scripts/bundle.sh [--public] DIR [extra package...]
 #
-# DIR must not exist yet or be empty.
+# --public: for the image and whatever else is published. It leaves out
+# pibuz, an unofficial Qobuz client: takefive hands out no builds of it
+# (T12.3.7). DIR must not exist yet or be empty.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DIR="${1:?usage: scripts/bundle.sh DIR [extra package...]}"
+PROGRAMS=(pibuz shairport-sync takefive)
+if [ "${1:-}" = --public ]; then
+  PROGRAMS=(shairport-sync takefive)
+  shift
+fi
+DIR="${1:?usage: scripts/bundle.sh [--public] DIR [extra package...]}"
 shift
 mkdir -p "$DIR"
 [ -z "$(ls -A "$DIR")" ] || { echo "$DIR is not empty" >&2; exit 1; }
@@ -22,7 +29,7 @@ mkdir "$DIR/bin"
 # sha256sum on Linux, shasum on the Mac.
 sha() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12; }
 # By name: build/out may still hold programs takefive no longer uses.
-for name in pibuz shairport-sync takefive; do
+for name in "${PROGRAMS[@]}"; do
   dir="$ROOT/build/out/$name"
   [ -f "$dir/bin/$name" ] || continue
   cp "$dir/bin/$name" "$DIR/bin/"

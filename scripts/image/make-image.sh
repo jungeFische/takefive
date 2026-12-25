@@ -6,6 +6,11 @@
 # second run must report no change. What install.sh leaves to the device's
 # start (display, DAC, Wi-Fi, name, Soloist) stays open.
 #
+# Images are published, so only the programs in ALLOWED may be in one: no
+# pibuz (an unofficial Qobuz client, T12.3.7) and no Soloist (Spotify forbids
+# passing it on). A bundle with anything else is refused (make one with
+# bundle.sh --public), and the finished image is searched for both.
+#
 #   sudo scripts/image/make-image.sh BUNDLE DIR NAME
 #
 # Writes to DIR: NAME.img.xz (the image, checked with xz -t), NAME.versions
@@ -27,6 +32,12 @@ NAME="${3:?$usage}"
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "runs on arm64 only" >&2; exit 1; }
 [ -x "$BUNDLE/setup/install.sh" ] || { echo "$BUNDLE is no bundle (scripts/bundle.sh)" >&2; exit 1; }
+ALLOWED=(shairport-sync takefive)
+for f in "$BUNDLE"/bin/*; do
+  name=$(basename "$f")
+  [[ " ${ALLOWED[*]} " == *" $name "* ]] \
+    || { echo "$name must not be in an image, only: ${ALLOWED[*]} (scripts/bundle.sh --public)" >&2; exit 1; }
+done
 # shellcheck source=base.env
 . "$HERE/base.env"
 CACHE="${CACHE:-/var/cache/takefive-image}"
@@ -114,6 +125,10 @@ grep -qvx uninitialized "$mnt/etc/machine-id" && problems+=("/etc/machine-id is 
 compgen -G "$mnt/etc/ssh/ssh_host_*" >/dev/null && problems+=("SSH host keys in /etc/ssh")
 [ -e "$mnt/var/lib/cloud/instance" ] && problems+=("cloud-init has run")
 [ -e "$mnt/etc/cloud/cloud-init.disabled" ] && problems+=("cloud-init is off")
+# Programs that must not be passed on (ALLOWED, above), wherever they came from.
+while read -r f; do
+  problems+=("${f#"$mnt"} must not be in an image")
+done < <(find "$mnt" "$mnt/data" -xdev -type f \( -name pibuz -o -name soloist \))
 if [ "${#problems[@]}" -gt 0 ]; then
   printf 'image: %s\n' "${problems[@]}" >&2
   exit 1
