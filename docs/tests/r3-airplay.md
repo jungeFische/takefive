@@ -119,7 +119,9 @@ als ALAC 16/44,1 über UDP, dazu ein DACP-Dienst wie auf dem iPhone):
 PipeWires eigener AirPlay-Sender (`module-raop-sink`) taugt nicht zum
 Testen: shairport-sync kann seine Pakete nicht dekodieren.
 
-Offen: Pause, Play und Stopp mit dem iPhone. shairport-sync schickt die
-Pause bei AirPlay 1 nur, wenn der Sender auf DACP-Abfragen antwortet. Tut er
-das nicht, bleibt der Stream geparkt und still, die App spielt aber weiter.
-Der Test in [stopp.md](stopp.md) lief im AirPlay-2-Betrieb.
+Mit dem iPhone und Apple Music auf t1000 am 25.12.2026: **Bestanden.**
+Wiedergabe mit 44,1 kHz am DAC, Pause und Weiter am iPhone sowie Stopp in
+der Weboberfläche funktionieren. shairport-sync schickt die Pause bei
+AirPlay 1 nur, wenn der Sender auf DACP-Abfragen antwortet. Tut ein anderer
+Sender das nicht, bleibt der Stream geparkt und still, die App spielt aber
+weiter. Der Test in [stopp.md](stopp.md) lief noch im AirPlay-2-Betrieb.
