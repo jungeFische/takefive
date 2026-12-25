@@ -45,4 +45,7 @@ Zeitgrenze (`ExecStartPre`).
 | Route kommt wieder | keine Anmeldung in 25 s | nach wenigen Sekunden angemeldet |
 | Neustart der VM | – | angemeldet nach 5 s |
 
-Offen: Kaltstart auf t1000 mit WLAN.
+Auf t1000 mit WLAN am 25.12.2026, Neustart mit `systemctl reboot`: Die
+Standardroute stand nach 16 s, Soloist startete nach 19 s und war nach 20 s
+angemeldet. Beim Start davor, noch ohne die Änderung, kam „login failed“ nach
+17 s und die Anmeldung erst nach gut 10 Minuten.
